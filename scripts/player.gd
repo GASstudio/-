@@ -8,16 +8,16 @@ extends CharacterBody2D
 ## 想改手感，看这几个常量：
 ##   SPEED       普通移动速度
 ##   DASH_*      冲刺（速度 / 时长 / 冷却）
-##   MAX_HP      血量
 ##   KNOCK_TIME  被击退的持续时长
 ##   INVULN_TIME 受伤后的无敌时间
+##
+## ★ 血量不在这里改！去 game.gd 改 Game.MAX_HP（全游戏唯一一处）。
 ## ============================================================
 
 signal died                      ## 血量归零时发出
 
 # ---------------- 可调参数 ----------------
 const SPEED := 150.0             ## 普通移动速度（像素/秒）
-const MAX_HP := 20
 
 const DASH_SPEED := 430.0        ## 冲刺速度
 const DASH_TIME := 0.16          ## 冲刺持续多久
@@ -32,8 +32,9 @@ const ARENA_MIN := Vector2(40.0, 50.0)    ## 场地左上边界
 const ARENA_MAX := Vector2(600.0, 320.0)  ## 场地右下边界
 
 # ---------------- 运行时状态 ----------------
-var hp := MAX_HP
-var max_hp := MAX_HP
+# 血量会在战斗开始时由 battle.gd 从 Game 里读过来（见 battle.gd 的 _ready）
+var hp := 1
+var max_hp := 1
 var can_move := false            ## 只有敌方回合允许移动
 var invuln := 0.0                ## 剩余无敌时间
 var elevation := 0               ## 0 = 地面，1 = 台上

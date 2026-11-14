@@ -1,0 +1,108 @@
+[gd_scene format=3 uid="uid://7h4wnni3nvij"]
+
+[ext_resource type="Script" uid="uid://d0l1f84dmol3f" path="res://scripts/explore.gd" id="1_explore"]
+[ext_resource type="PackedScene" path="res://scenes/explore_player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/world_enemy.tscn" id="3_enemy"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_h"]
+size = Vector2(640, 16)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_v"]
+size = Vector2(16, 360)
+
+[node name="Explore" type="Node2D" unique_id=2093644981]
+script = ExtResource("1_explore")
+
+[node name="Ground" type="Polygon2D" parent="." unique_id=28377956]
+color = Color(0.09, 0.11, 0.15, 1)
+polygon = PackedVector2Array(0, 0, 640, 0, 640, 360, 0, 360)
+
+[node name="Decor" type="Polygon2D" parent="." unique_id=1817611311]
+color = Color(0.12, 0.14, 0.19, 1)
+polygon = PackedVector2Array(60, 60, 240, 60, 240, 96, 60, 96)
+
+[node name="Decor2" type="Polygon2D" parent="." unique_id=906620394]
+color = Color(0.12, 0.14, 0.19, 1)
+polygon = PackedVector2Array(380, 240, 580, 240, 580, 276, 380, 276)
+
+[node name="Walls" type="Node2D" parent="." unique_id=1658753523]
+
+[node name="Top" type="StaticBody2D" parent="Walls" unique_id=1624140164]
+position = Vector2(320, 8)
+collision_mask = 0
+
+[node name="Visual" type="Polygon2D" parent="Walls/Top" unique_id=919646135]
+color = Color(0.22, 0.26, 0.34, 1)
+polygon = PackedVector2Array(-320, -8, 320, -8, 320, 8, -320, 8)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Top" unique_id=951275957]
+shape = SubResource("RectangleShape2D_h")
+
+[node name="Bottom" type="StaticBody2D" parent="Walls" unique_id=1180034614]
+position = Vector2(320, 352)
+collision_mask = 0
+
+[node name="Visual" type="Polygon2D" parent="Walls/Bottom" unique_id=1669849907]
+color = Color(0.22, 0.26, 0.34, 1)
+polygon = PackedVector2Array(-320, -8, 320, -8, 320, 8, -320, 8)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Bottom" unique_id=1377539527]
+shape = SubResource("RectangleShape2D_h")
+
+[node name="Left" type="StaticBody2D" parent="Walls" unique_id=1756212582]
+position = Vector2(8, 180)
+collision_mask = 0
+
+[node name="Visual" type="Polygon2D" parent="Walls/Left" unique_id=1456394508]
+color = Color(0.22, 0.26, 0.34, 1)
+polygon = PackedVector2Array(-8, -180, 8, -180, 8, 180, -8, 180)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Left" unique_id=402199898]
+shape = SubResource("RectangleShape2D_v")
+
+[node name="Right" type="StaticBody2D" parent="Walls" unique_id=1848611229]
+position = Vector2(632, 180)
+collision_mask = 0
+
+[node name="Visual" type="Polygon2D" parent="Walls/Right" unique_id=1018719535]
+color = Color(0.22, 0.26, 0.34, 1)
+polygon = PackedVector2Array(-8, -180, 8, -180, 8, 180, -8, 180)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Right" unique_id=365957084]
+shape = SubResource("RectangleShape2D_v")
+
+[node name="Entities" type="Node2D" parent="." unique_id=2099341509]
+y_sort_enabled = true
+
+[node name="Player" parent="Entities" unique_id=1436627218 instance=ExtResource("2_player")]
+position = Vector2(320, 250)
+
+[node name="SlimeA" parent="Entities" unique_id=41023296 instance=ExtResource("3_enemy")]
+position = Vector2(200, 130)
+enemy_id = "slime_a"
+
+[node name="SlimeB" parent="Entities" unique_id=1068810887 instance=ExtResource("3_enemy")]
+position = Vector2(450, 120)
+enemy_id = "slime_b"
+
+[node name="SlimeC" parent="Entities" unique_id=1572348061 instance=ExtResource("3_enemy")]
+position = Vector2(540, 70)
+enemy_id = "slime_c"
+battle_scene = "res://scenes/battle_cover.tscn"
+
+[node name="Boss" parent="Entities" unique_id=208934530 instance=ExtResource("3_enemy")]
+position = Vector2(320, 60)
+enemy_id = "boss"
+battle_scene = "res://scenes/battle_boss.tscn"
+
+[node name="UI" type="CanvasLayer" parent="." unique_id=194532599]
+
+[node name="Hint" type="Label" parent="UI" unique_id=1061929003]
+offset_left = 18.0
+offset_top = 16.0
+offset_right = 420.0
+offset_bottom = 42.0
+theme_override_colors/font_color = Color(0.75, 0.82, 0.95, 1)
+theme_override_font_sizes/font_size = 15
+text = "WASD 移动"
+vertical_alignment = 1

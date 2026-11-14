@@ -50,7 +50,7 @@ const INPUT_TIME_PER_KEY := 1.0
 const FLASH_TIME := 0.22
 
 ## 伤害：全中打 BASE_DAMAGE，全错也有 MIN_RATIO 的保底
-const BASE_DAMAGE := 16
+const BASE_DAMAGE := 20
 const MIN_RATIO := 0.2
 
 ## 离敌人多近算"冲到了"
@@ -97,7 +97,14 @@ var _route: Array = []        ## 追猎模式：这一回合要依次经过哪�
 var _route_step := 0          ## 走到路线的第几个了
 var _route_index := -1        ## 上一次用了哪条路线（用来轮换）
 var _enemy_home := Vector2.ZERO
-var _player_start := Vector2.ZERO
+
+## 用 F6 单独跑某个战斗场景时，按场景根节点名字去挑敌人数据。
+## （正常流程从地图进来时 Game.current_enemy_id 有值，用不到这个表）
+const DEBUG_ENEMY_BY_SCENE := {
+	"Battle": "slime_a",
+	"BattleCover": "slime_c",
+	"BattleBoss": "boss",
+}
 
 @onready var player: BattlePlayer = $Player
 @onready var enemy: BattleEnemy = $Enemy
@@ -115,6 +122,19 @@ func _ready() -> void:
 	enemy.module_finished.connect(_on_module_finished)
 
 	enemy.bullet_container = bullets      # 子弹统一挂在这个节点下，方便一次性清干净
+
+	# 按 id 载入这个敌人的血量 / 模式 / 弹幕数据（数据都在 enemy.gd 的 ENEMY_DATA 里）
+	var enemy_id := Game.current_enemy_id
+	if enemy_id == "":
+		# 用 F6 直接跑战斗场景时没有"正在打谁"，就按场景名字兜底
+		enemy_id = str(DEBUG_ENEMY_BY_SCENE.get(name, BattleEnemy.DEFAULT_ENEMY))
+	enemy.load_enemy(enemy_id)
+	mode = Mode.CHASE if enemy.mode_name == "chase" else Mode.LOOP
+
+	# 血量只有一个来源：Game.MAX_HP（game.gd）和存档里的 player_hp
+	player.max_hp = Game.MAX_HP
+	player.hp = clampi(Game.player_hp, 1, player.max_hp)
+
 	player.can_move = false
 	_refresh_ui()
 
@@ -247,9 +267,11 @@ func _judge(ok: bool) -> void:
 		player.play_attack()          # 红圈
 		enemy.play_guard()            # 蓝圈
 		ui.set_cue(sequence[step])    # 亮一下，确认你按对了
+		Sfx.play("ok")
 	else:
 		player.play_miss()            # 灰圈
 		ui.set_cue("wrong")           # 四边全红
+		Sfx.play("wrong")
 
 	flash_timer = FLASH_TIME
 	step += 1
@@ -264,6 +286,7 @@ func _finish_attack() -> void:
 
 	enemy.take_damage(damage)
 	enemy.play_break()                # 黄圈 + 放大 + 抖
+	Sfx.play("hit")
 
 	ui.set_cue("")
 	ui.show_message("命中 %d / %d　→　造成 %d 点伤害" % [hits, SEQ_LEN, damage])
@@ -311,19 +334,16 @@ func _place_player_before_turn() -> void:
 		_send_player_to_far_side()
 		return
 
-	# boss_swap：玩家原地不动，记住他这一回合从哪儿出发
-	_player_start = player.global_position
-
+	# boss_swap：玩家原地不动
 	# 兜底：boss 正好落在玩家旁边 → 还是把人送走，否则开局就"冲到了"
 	if player.global_position.distance_to(_enemy_home) < LOOP_SKIP_DIST:
 		_send_player_to_far_side()
 
 
-## 把玩家送到离敌人最远的那一边
+## 把玩家送到"离敌人最远的那一边"（只在这里判断一次，之后不管）
 func _send_player_to_far_side() -> void:
 	var far_x := 60.0 if _enemy_home.x > 320.0 else 580.0
-	_player_start = Vector2(far_x, _enemy_home.y)
-	player.teleport_to(_player_start)
+	player.teleport_to(Vector2(far_x, _enemy_home.y))
 
 
 ## 追猎：换下一条路线，从路线的第一段开始
@@ -411,10 +431,11 @@ func _on_module_finished() -> void:
 	_clear_bullets()
 
 	if mode == Mode.CHASE:
-		# 追猎：退回本回合起点，这一段重新来
+		# 追猎：这一段没抓到 → 原地重来。
+		# 玩家**留在自己现在的位置**，不再被拉回回合起点
+		# （拉回去会出现"起点正好在敌人旁边 → 立刻算冲到了"的 bug）
 		_begin_module()
-		player.teleport_to(_player_start)
-		ui.show_message("没抓到 —— 退回起点，这一段重来")
+		ui.show_message("没抓到 —— 这一段重来")
 		return
 
 	# 循环：敌人原地重复这一套，你跑到哪就留在哪
@@ -445,8 +466,12 @@ func _on_player_died() -> void:
 	state = State.OVER
 	enemy.stop_attack()
 	player.can_move = false
+	_clear_bullets()
 	ui.set_cue("")
-	ui.show_message("你被打倒了 —— 按 R 重来")
+	ui.show_message("你被打倒了……")
+
+	await get_tree().create_timer(1.4).timeout
+	Game.go_to_result(false, 0)           # 输了 → 结算界面（回车后回地图，血回满）
 
 
 func _on_enemy_died() -> void:
@@ -455,7 +480,10 @@ func _on_enemy_died() -> void:
 	player.can_move = false
 	_clear_bullets()
 	ui.set_cue("")
-	ui.show_message("胜利！按 R 再来一次")
+	ui.show_message("胜利！")
+
+	await get_tree().create_timer(1.4).timeout
+	Game.go_to_result(true, player.hp)    # 赢了 → 结算界面（回车后回地图，血带走）
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -5,12 +5,13 @@ extends Node2D
 ## ============================================================
 ## 这个文件干两件事：
 ##   1. 存血量、受伤害、破防表现
-##   2. 播放"一段"弹幕剧本（MODULES 里的某一项）
+##   2. 播放"一段"弹幕剧本
 ##
 ## 它**不知道**当前是循环模式还是追猎模式 —— 那只由 battle.gd 决定。
 ## 它只负责：给我一段，我放完，然后发 module_finished 信号。
 ##
-## ★ 想改弹幕？只改下面的 MODULES，逻辑代码一行都不用动。
+## ★ 想改某个敌人的弹幕？只改下面 ENEMY_DATA 里对应 id 的那一项。
+##   逻辑代码一行都不用动。
 ## ============================================================
 
 signal died              ## 血量归零
@@ -31,7 +32,6 @@ const BULLET_SCENES := [
 ]
 
 # ---------------- 可调参数 ----------------
-const MAX_HP := 40
 const BULLET_SPEED := 210.0       ## 子弹基础速度
 const FAN_SPEED_RATIO := 0.9      ## 扇形弹比瞄准弹慢一点
 const SCRIPT_TAIL := 1.2          ## 最后一下之后，还要留多久给玩家冲刺
@@ -40,103 +40,169 @@ const SWAP_SAFE_DIST := 200.0     ## 玩家离落点小于这个距离时，换�
 const SWAP_KNOCK_DIST := 160.0    ## 击退多远
 
 # ============================================================
-#  弹幕剧本
+#  敌人数据表（按 id 取，每个敌人一套自己的弹幕）
 # ============================================================
-#  一段 = 一个站位 + 一串"第几秒做什么"
+#  每一项的字段：
+#    "hp"                这场战斗多少血
+#    "mode"              "loop" 循环 / "chase" 追猎
+#    "after_player_turn" "boss_swap"（玩家不动）或 "player_reset"（玩家退回远处）
+#    "modules"           段落表：{ "pos": 站位, "script": [ 动作... ] }
+#    "routes"            追猎模式的路线表（数字 = modules 的下标）
 #
-#  可用的动作用法：
-#    {"t": 秒, "do": "aimed"}                     单发瞄准弹（会预判你 0.3 秒后的位置）
+#  动作写法（t 是"这一段开始后的第几秒"，必须从小到大）：
+#    {"t": 秒, "do": "aimed"}                     单发瞄准弹（预判你 0.3 秒后的位置）
 #    {"t": 秒, "do": "aimed", "pierce": true}     穿甲弹
 #    {"t": 秒, "do": "aimed", "high": true}       高弹
 #    {"t": 秒, "do": "fan", "count": 5, "spread": 60.0}
 #    {"t": 秒, "do": "fan", ..., "pierce_middle": true}
 #    {"t": 秒, "do": "fan", ..., "high_middle": true}
-#    {"t": 秒, "do": "swap"}                      跳到场地另一侧
+#    {"t": 秒, "do": "swap"}                      跳到场地另一侧（会击退贴脸的玩家）
 #    {"t": 秒, "do": "burst", "charge": 0.8, "count": 9, "spread": 70.0}
-#
-#  ★ 时间 t 是"从这一段开始算的第几秒"，必须从小到大写。
 # ============================================================
 
-const MODULES := [
-	# ---------------- 第 1 段：站在右侧，先松后紧 ----------------
-	{
-		"pos": Vector2(520, 180),
-		"script": [
-			{"t": 0.2, "do": "aimed"},
-			{"t": 0.5, "do": "aimed"},
-			{"t": 0.7, "do": "fan", "count": 5, "spread": 60.0},
-			{"t": 1.4, "do": "aimed", "pierce": true},
-			{"t": 1.8, "do": "fan", "count": 7, "spread": 50.0},
+const DEFAULT_ENEMY := "slime_a"
+
+const ENEMY_DATA := {
+	# ---------------- 杂兵 A：慢，弹少，教学用 ----------------
+	"slime_a": {
+		"hp": 40,
+		"mode": "loop",
+		"after_player_turn": "boss_swap",
+		"modules": [
+			{
+				"pos": Vector2(520, 180),
+				"script": [
+					{"t": 0.4, "do": "aimed"},
+					{"t": 1.6, "do": "fan", "count": 5, "spread": 60.0},
+					{"t": 3.0, "do": "aimed"},
+				],
+			},
 		],
+		"routes": [[0]],
 	},
-	# ---------------- 第 2 段：站在左侧，混特殊弹，最后蓄力爆发 ----------------
-	{
-		"pos": Vector2(120, 180),
-		"script": [
-			{"t": 0.2, "do": "aimed", "high": true},
-			{"t": 0.8, "do": "fan", "count": 9, "spread": 70.0, "pierce_middle": true},
-			{"t": 2.0, "do": "aimed"},
-			{"t": 2.6, "do": "burst", "charge": 0.7, "count": 11, "spread": 80.0},
+
+	# ---------------- 杂兵 B：两段，开始混特殊弹 ----------------
+	"slime_b": {
+		"hp": 56,
+		"mode": "loop",
+		"after_player_turn": "player_reset",
+		"modules": [
+			{
+				"pos": Vector2(520, 180),
+				"script": [
+					{"t": 0.3, "do": "aimed"},
+					{"t": 1.2, "do": "fan", "count": 5, "spread": 70.0},
+					{"t": 2.4, "do": "aimed", "pierce": true},
+				],
+			},
+			{
+				"pos": Vector2(120, 240),
+				"script": [
+					{"t": 0.3, "do": "aimed", "high": true},
+					{"t": 1.4, "do": "fan", "count": 7, "spread": 60.0, "pierce_middle": true},
+					{"t": 2.8, "do": "burst", "charge": 0.6, "count": 7, "spread": 70.0},
+				],
+			},
 		],
+		"routes": [[0, 1]],
 	},
-	# ---------------- 第 3 段：站在右侧，先松后紧 ----------------
-	{
-		"pos": Vector2(520, 180),
-		"script": [
-			{"t": 0.2, "do": "fan","count": 8, "spread": 80.0},
-			{"t": 0.5, "do": "fan", "count": 3, "spread": 10.0},
-			{"t": 0.7, "do": "fan", "count": 5, "spread": 60.0},
-			{"t": 1.4, "do": "aimed", "pierce": true},
-			{"t": 1.8, "do": "fan", "count": 7, "spread": 50.0},
+
+	# ---------------- 杂兵 C：三段，追猎模式，小 Boss 级 ----------------
+	"slime_c": {
+		"hp": 72,
+		"mode": "chase",
+		"after_player_turn": "player_reset",
+		"modules": [
+			{
+				"pos": Vector2(520, 180),
+				"script": [
+					{"t": 0.2, "do": "aimed"},
+					{"t": 0.9, "do": "fan", "count": 7, "spread": 70.0},
+					{"t": 2.0, "do": "aimed", "pierce": true},
+				],
+			},
+			{
+				"pos": Vector2(120, 180),
+				"script": [
+					{"t": 0.2, "do": "aimed", "high": true},
+					{"t": 0.9, "do": "fan", "count": 9, "spread": 80.0, "high_middle": true},
+					{"t": 2.2, "do": "aimed"},
+				],
+			},
+			{
+				"pos": Vector2(320, 90),
+				"script": [
+					{"t": 0.3, "do": "fan", "count": 9, "spread": 90.0},
+					{"t": 1.6, "do": "burst", "charge": 0.7, "count": 11, "spread": 90.0},
+				],
+			},
 		],
+		"routes": [[0, 1], [1, 2, 0]],
 	},
-]
 
-# ============================================================
-#  追猎模式：路线表（每个敌方回合用哪几个模块，按顺序）
-# ============================================================
-#  LOOP（循环模式）不用这张表 —— 它一个回合只放一个模块。
-#  CHASE（追猎模式）每一回合会挑一条路线，依次走过里面的模块。
-#
-#  数字 = MODULES 的下标（0 就是第 1 段，1 就是第 2 段）
-#  每打一次敌方回合，自动换下一条；到底了回到第一条。
-#
-#  ★ 想做"每回合不一样的组合"，就多写几条路线。
-#  ★ 同一条路线里可以重复用同一段（比如 [0, 1, 0]）。
-# ============================================================
-
-const ROUTES := [
-	[0, 1, 2],        # 组合 A：右 → 左
-	[1, 0],        # 组合 B：左 → 右（起始方向就变了）
-	[0, 1, 0],     # 组合 C：右 → 左 → 右（三段，要多抓一次）
-]
-
-# ============================================================
-#  我方回合结束后的位置处理（和 MODULES / ROUTES 一起改）
-# ============================================================
-#  "boss_swap"    —— boss 转到自己的下一个站位，玩家原地不动（更紧张）
-#  "player_reset" —— 玩家被送回远处起点，boss 留在自己的站位（更公平）
-#
-#  这个选项在检查器里也能改（选中 Enemy 节点 → After Player Turn）。
-#  不管选哪个，都有一个兜底：如果 boss 的新位置离玩家太近（<180px），
-#  会自动把玩家送到远处，避免"一开局就贴脸算冲到了"。
-# ============================================================
-
-@export var after_player_turn: String = "boss_swap"
+	# ---------------- Boss：三段、追猎模式、路线最长 ----------------
+	"boss": {
+		"hp": 140,
+		"mode": "chase",
+		"after_player_turn": "player_reset",
+		# 出场条件：这几个敌人 id 都打赢了，我才会出现在地图上
+		"requires": ["slime_a", "slime_b", "slime_c"],
+		"modules": [
+			# 第 1 段：右侧，稳住节奏
+			{
+				"pos": Vector2(600, 180),
+				"script": [
+					{"t": 0.2, "do": "aimed", "pierce": true},
+					{"t": 0.9, "do": "fan", "pierce_all": true, "count": 7, "spread": 70.0},
+					{"t": 1.8, "do": "aimed", "pierce": true},
+					{"t": 2.7, "do": "fan", "count": 9, "spread": 60.0},
+					{"t": 3.4, "do": "fan", "count": 9, "spread": 60.0},
+				],
+			},
+			# 第 2 段：左下，混高弹，末尾蓄力
+			{
+				"pos": Vector2(120, 240),
+				"script": [
+					{"t": 0.2, "do": "aimed", "high": true},
+					{"t": 1.0, "do": "fan", "count": 9, "spread": 80.0, "high_middle": true},
+					{"t": 2.2, "do": "aimed"},
+					{"t": 2.9, "do": "burst", "charge": 0.6, "count": 9, "spread": 70.0},
+				],
+			},
+			# 第 3 段：上方，压轴，最密
+			{
+				"pos": Vector2(320, 90),
+				"script": [
+					{"t": 0.3, "do": "fan", "count": 9, "spread": 100.0},
+					{"t": 1.2, "do": "aimed", "pierce": true},
+					{"t": 2.0, "do": "fan", "count": 11, "spread": 70.0, "pierce_middle": true},
+					{"t": 3.0, "do": "burst", "charge": 0.8, "count": 13, "spread": 90.0},
+				],
+			},
+		],
+		"routes": [[0, 1, 2], [2, 1, 0], [0, 2]],
+	},
+}
 
 # ---------------- 运行时状态 ----------------
-var hp := MAX_HP
-var max_hp := MAX_HP
-var attacking := false        ## 是否正在放剧本
-var reach_lock := 0.0         ## 换边后短暂禁止"冲到面前"判定（秒）
-var bullet_container: Node2D = null   ## 子弹要挂到哪个节点下（由 battle.gd 传进来）
+var hp := 40
+var max_hp := 40
+var mode_name := "loop"           ## 这个敌人建议用哪种模式（battle.gd 会读它）
+var after_player_turn := "boss_swap"   ## 我方回合结束后谁动
 
-var _script: Array = []       ## 当前正在放的这一段
-var _elapsed := 0.0           ## 这一段已经过了多少秒
-var _next_step := 0           ## 下一个要执行第几行
-var _script_end := 0.0        ## 这一段总共多长
+var attacking := false
+var reach_lock := 0.0
+var bullet_container: Node2D = null
 
-var _charging := false        ## 是否正在蓄力
+var _modules: Array = []          ## 当前敌人的段落表
+var _routes: Array = []           ## 当前敌人的路线表
+var _scene_pos := Vector2.ZERO    ## 场景里 Enemy 节点的位置（段落没写 pos 时用它）
+var _script: Array = []           ## 正在放的那一段
+var _elapsed := 0.0
+var _next_step := 0
+var _script_end := 0.0
+
+var _charging := false
 var _charge_timer := 0.0
 var _pending_burst: Dictionary = {}
 
@@ -146,35 +212,58 @@ var _pending_burst: Dictionary = {}
 
 func _ready() -> void:
 	_build_aura()
+	# 先记住场景里摆的位置，段落里没写 "pos" 时就用它
+	_scene_pos = global_position
+	load_enemy(DEFAULT_ENEMY)
 
 
 # ============================================================
-#  给 battle.gd 用的查询接口（避免它直接翻 MODULES 里的字典）
+#  读取某个敌人的数据
+# ============================================================
+
+## 按 id 载入敌人配置。找不到就用默认那只，不会崩。
+func load_enemy(enemy_id: String) -> void:
+	var data: Dictionary = ENEMY_DATA.get(enemy_id, ENEMY_DATA[DEFAULT_ENEMY])
+
+	_modules = data.get("modules", [])
+	_routes = data.get("routes", [[0]])
+
+	max_hp = int(data.get("hp", 40))
+	hp = max_hp
+
+	mode_name = str(data.get("mode", "loop"))
+	after_player_turn = str(data.get("after_player_turn", "boss_swap"))
+
+
+# ============================================================
+#  给 battle.gd 用的查询接口
 # ============================================================
 
 func module_count() -> int:
-	return MODULES.size()
+	return _modules.size()
 
 
+## 这一段的站位。
+## 段落里写了 "pos" 就用它；没写就用战斗场景里 Enemy 节点摆的位置。
+##   → 想快速试位置：把 "pos" 那行删掉，直接在场景里拖 Enemy 节点。
 func module_pos(index: int) -> Vector2:
-	return MODULES[index]["pos"]
+	return _modules[index].get("pos", _scene_pos)
 
 
 func module_script(index: int) -> Array:
-	return MODULES[index]["script"]
+	return _modules[index]["script"]
 
 
-## 一共几条路线（追猎模式用）
 func route_count() -> int:
-	return ROUTES.size()
+	return maxi(_routes.size(), 1)
 
 
-## 取第 index 条路线，返回一个"模块下标"的数组
 func route(index: int) -> Array:
-	return ROUTES[index]
+	if _routes.is_empty():
+		return [0]
+	return _routes[index]
 
 
-## 这一段总共多长 = 最后一行的时间 +（如果是 burst，加上蓄力）+ 尾巴
 func module_duration(index: int) -> float:
 	return _calc_end(module_script(index))
 
@@ -230,7 +319,6 @@ func _process(delta: float) -> void:
 
 	_elapsed += delta
 
-	# 蓄力中：只等时间，到点就爆发
 	if _charging:
 		_tick_charge(delta)
 		return
@@ -240,9 +328,8 @@ func _process(delta: float) -> void:
 		_play_step(_script[_next_step])
 		_next_step += 1
 		if _charging:
-			return          # 蓄力会接管，后面的行留到下一帧
+			return
 
-	# 整段放完
 	if _next_step >= _script.size() and _elapsed >= _script_end:
 		attacking = false
 		module_finished.emit()
@@ -262,25 +349,25 @@ func _tick_charge(delta: float) -> void:
 	_fire_fan(
 		int(_pending_burst.get("count", 9)),
 		float(_pending_burst.get("spread", 70.0)),
-		false,
-		false
+		bool(_pending_burst.get("pierce_middle", false)),
+		bool(_pending_burst.get("high_middle", false)),
+		bool(_pending_burst.get("pierce_all", false)),
+		bool(_pending_burst.get("high_all", false))
 	)
 
 
-## 执行剧本里的一行
 func _play_step(step: Dictionary) -> void:
 	match str(step.get("do", "")):
 		"aimed":
-			_fire_aimed(
-				bool(step.get("pierce", false)),
-				bool(step.get("high", false))
-			)
+			_fire_aimed(bool(step.get("pierce", false)), bool(step.get("high", false)))
 		"fan":
 			_fire_fan(
 				int(step.get("count", 5)),
 				float(step.get("spread", 60.0)),
 				bool(step.get("pierce_middle", false)),
-				bool(step.get("high_middle", false))
+				bool(step.get("high_middle", false)),
+				bool(step.get("pierce_all", false)),
+				bool(step.get("high_all", false))
 			)
 		"swap":
 			_do_swap()
@@ -292,14 +379,13 @@ func _play_step(step: Dictionary) -> void:
 
 
 # ============================================================
-#  四种动作的具体实现
+#  四种动作
 # ============================================================
 
 func _player() -> Node2D:
 	return get_tree().get_first_node_in_group("player") as Node2D
 
 
-## 单发瞄准弹：瞄准玩家 0.3 秒后的位置（会"读心"的感觉就来自这里）
 func _fire_aimed(pierce: bool = false, high: bool = false) -> void:
 	var target := _player()
 	if target == null:
@@ -320,8 +406,8 @@ func _fire_aimed(pierce: bool = false, high: bool = false) -> void:
 	_spawn(dir, BULLET_SPEED, kind)
 
 
-## 扇形：以"朝向玩家"为中心张开
-func _fire_fan(count: int, spread_deg: float, pierce_middle: bool = false, high_middle: bool = false) -> void:
+func _fire_fan(count: int, spread_deg: float, pierce_middle: bool = false, high_middle: bool = false,
+		pierce_all: bool = false, high_all: bool = false) -> void:
 	var target := _player()
 	var base_angle := 0.0
 	if target != null:
@@ -337,7 +423,13 @@ func _fire_fan(count: int, spread_deg: float, pierce_middle: bool = false, high_
 
 		var is_middle := (i == mid)
 		var kind := BulletKind.NORMAL
-		if is_middle and high_middle:
+
+		# 整片都是特殊弹 > 只有正中间是特殊弹
+		if high_all:
+			kind = BulletKind.HIGH
+		elif pierce_all:
+			kind = BulletKind.PIERCE
+		elif is_middle and high_middle:
 			kind = BulletKind.HIGH
 		elif is_middle and pierce_middle:
 			kind = BulletKind.PIERCE
@@ -345,7 +437,6 @@ func _fire_fan(count: int, spread_deg: float, pierce_middle: bool = false, high_
 		_spawn(Vector2.RIGHT.rotated(base_angle + offset), BULLET_SPEED * FAN_SPEED_RATIO, kind)
 
 
-## 换边：跳到场地另一侧。如果玩家就在落点附近，把他击退，而不是白送一次"冲到了"。
 func _do_swap() -> void:
 	var new_x := 80.0 if global_position.x > 320.0 else 560.0
 	global_position = Vector2(new_x, 180.0)
@@ -358,7 +449,6 @@ func _do_swap() -> void:
 	var target := _player()
 	if target == null:
 		return
-
 	if absf(target.global_position.x - new_x) >= SWAP_SAFE_DIST:
 		return
 
@@ -388,15 +478,13 @@ func take_damage(amount: int) -> void:
 
 
 # ============================================================
-#  动作表现：用颜色区分敌人的三种状态
+#  表现
 # ============================================================
 
-## 防御：蓝色光环
 func play_guard() -> void:
 	_flash_aura(Color(0.4, 0.7, 1.0, 0.8), 1.25, 0.25)
 
 
-## 破防：黄色光环 + 放大 + 抖动
 func play_break() -> void:
 	_flash_aura(Color(1.0, 0.92, 0.25, 0.95), 1.9, 0.5)
 
@@ -415,8 +503,6 @@ func _shake() -> void:
 		tween.tween_property(self, "position", base + offset, 0.05)
 	tween.tween_property(self, "position", base, 0.06)
 
-
-# ---------------- 光环的实现（内部） ----------------
 
 func _build_aura() -> void:
 	var points := PackedVector2Array()
