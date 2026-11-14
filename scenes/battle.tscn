@@ -1,0 +1,104 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/battle.gd" id="1_battle"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="3_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/ui.tscn" id="4_ui"]
+[ext_resource type="Script" path="res://scripts/platform.gd" id="5_platform"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wide"]
+size = Vector2(90, 22)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_pillar"]
+size = Vector2(30, 56)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_platform"]
+size = Vector2(120, 64)
+
+[node name="Battle" type="Node2D"]
+script = ExtResource("1_battle")
+
+[node name="Background" type="Polygon2D" parent="."]
+color = Color(0.07, 0.08, 0.12, 1)
+polygon = PackedVector2Array(0, 0, 640, 0, 640, 360, 0, 360)
+
+[node name="Platform" type="Area2D" parent="."]
+position = Vector2(250, 185)
+collision_layer = 0
+collision_mask = 10
+script = ExtResource("5_platform")
+
+[node name="TopFace" type="Polygon2D" parent="Platform"]
+color = Color(0.2, 0.24, 0.33, 1)
+polygon = PackedVector2Array(-60, -46, 60, -46, 60, 18, -60, 18)
+
+[node name="TopEdge" type="Polygon2D" parent="Platform"]
+color = Color(0.4, 0.48, 0.66, 1)
+polygon = PackedVector2Array(-60, -46, 60, -46, 60, -41, -60, -41)
+
+[node name="FrontFace" type="Polygon2D" parent="Platform"]
+color = Color(0.12, 0.15, 0.21, 1)
+polygon = PackedVector2Array(-60, 18, 60, 18, 60, 32, -60, 32)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Platform"]
+shape = SubResource("RectangleShape2D_platform")
+
+[node name="Cover" type="Node2D" parent="."]
+
+[node name="CoverTop" type="StaticBody2D" parent="Cover"]
+position = Vector2(250, 120)
+collision_layer = 16
+collision_mask = 0
+
+[node name="Visual" type="Polygon2D" parent="Cover/CoverTop"]
+color = Color(0.26, 0.3, 0.4, 1)
+polygon = PackedVector2Array(-45, -11, 45, -11, 45, 11, -45, 11)
+
+[node name="Edge" type="Polygon2D" parent="Cover/CoverTop"]
+color = Color(0.42, 0.5, 0.68, 1)
+polygon = PackedVector2Array(-45, -11, 45, -11, 45, -7, -45, -7)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/CoverTop"]
+shape = SubResource("RectangleShape2D_wide")
+
+[node name="CoverBottom" type="StaticBody2D" parent="Cover"]
+position = Vector2(250, 260)
+collision_layer = 16
+collision_mask = 0
+
+[node name="Visual" type="Polygon2D" parent="Cover/CoverBottom"]
+color = Color(0.26, 0.3, 0.4, 1)
+polygon = PackedVector2Array(-45, -11, 45, -11, 45, 11, -45, 11)
+
+[node name="Edge" type="Polygon2D" parent="Cover/CoverBottom"]
+color = Color(0.42, 0.5, 0.68, 1)
+polygon = PackedVector2Array(-45, -11, 45, -11, 45, -7, -45, -7)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/CoverBottom"]
+shape = SubResource("RectangleShape2D_wide")
+
+[node name="Pillar" type="StaticBody2D" parent="Cover"]
+position = Vector2(395, 180)
+collision_layer = 16
+collision_mask = 0
+
+[node name="Visual" type="Polygon2D" parent="Cover/Pillar"]
+color = Color(0.26, 0.3, 0.4, 1)
+polygon = PackedVector2Array(-15, -28, 15, -28, 15, 28, -15, 28)
+
+[node name="Edge" type="Polygon2D" parent="Cover/Pillar"]
+color = Color(0.42, 0.5, 0.68, 1)
+polygon = PackedVector2Array(-15, -28, 15, -28, 15, -23, -15, -23)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/Pillar"]
+shape = SubResource("RectangleShape2D_pillar")
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+position = Vector2(120, 180)
+
+[node name="Enemy" parent="." instance=ExtResource("3_enemy")]
+position = Vector2(520, 180)
+
+[node name="Bullets" type="Node2D" parent="."]
+
+[node name="UI" parent="." instance=ExtResource("4_ui")]

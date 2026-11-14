@@ -1,0 +1,16 @@
+# Godot 的导入缓存和编辑器状态 —— 每个机器都不一样，绝对不要提交
+.godot/
+
+# 导出产物
+export/
+build/
+*.exe
+*.pck
+
+# 临时文件
+*.tmp
+*.bak
+
+# 密钥（永远不要提交）
+api_key.txt
+*.key
