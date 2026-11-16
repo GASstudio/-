@@ -61,6 +61,7 @@ const BESIDE_GAP := 80.0
 const LOOP_SKIP_DIST := 180.0
 ## 伤害结算后停多久
 const RESULT_TIME := 1.6
+const BREAK_PAUSE := 0.9        ## 破防后额外停顿，让破防帧看清楚
 
 const DIRS := ["up", "down", "left", "right"]
 const ACTION := {
@@ -138,6 +139,8 @@ func _ready() -> void:
 	player.can_move = false
 	_refresh_ui()
 
+	Music.play_music("battle")
+
 	_start_enemy_turn()                   # 敌方必然先行动
 
 
@@ -189,6 +192,11 @@ func _start_player_turn() -> void:
 
 	player.can_move = false
 	_place_beside_enemy()
+
+	# 新回合：双方都回到自己的待机 / 防御姿势
+	player.reset_pose()
+	enemy.reset_pose()
+
 	ui.show_message("记住亮光的顺序！")
 
 
@@ -230,6 +238,9 @@ func _tick_preview(delta: float) -> void:
 
 	preview_lit = true
 	ui.set_cue(sequence[preview_index])
+	# 每个方向一个音高：上最高、下最低，方便用耳朵记顺序
+	# 用 play_cue：新的提示音会打断旧的，保证一次只响一个
+	Sfx.play_cue("cue_" + str(sequence[preview_index]), -8.0)
 	cue_timer = PREVIEW_LIGHT
 
 
@@ -263,9 +274,10 @@ func _tick_input(delta: float) -> void:
 ## 判定一次输入
 func _judge(ok: bool) -> void:
 	if ok:
+		# QTE 每按对一次 → 我方推进一帧，敌方身上炸一次粒子
+		player.play_qte_step(hits)
+		enemy.play_guard_hit()
 		hits += 1
-		player.play_attack()          # 红圈
-		enemy.play_guard()            # 蓝圈
 		ui.set_cue(sequence[step])    # 亮一下，确认你按对了
 		Sfx.play("ok")
 	else:
@@ -283,16 +295,23 @@ func _judge(ok: bool) -> void:
 ## 结算伤害：命中越多打得越狠，但至少有 20% 保底
 func _finish_attack() -> void:
 	var damage := _damage_for(hits)
+	var perfect := hits >= SEQ_LEN
 
 	enemy.take_damage(damage)
-	enemy.play_break()                # 黄圈 + 放大 + 抖
-	Sfx.play("hit")
 
+	if perfect:
+		enemy.play_broken()           # 四拍全对 → 破防姿势 + 黄光 + 抖动
+		ui.show_message("破防！命中 %d / %d　→　造成 %d 点伤害" % [hits, SEQ_LEN, damage])
+	else:
+		enemy.play_hit()              # 没破防 → 只有受击表现
+		ui.show_message("命中 %d / %d　→　造成 %d 点伤害" % [hits, SEQ_LEN, damage])
+
+	Sfx.play("hit")
 	ui.set_cue("")
-	ui.show_message("命中 %d / %d　→　造成 %d 点伤害" % [hits, SEQ_LEN, damage])
 
 	state = State.RESULT
-	result_timer = RESULT_TIME
+	# 破防时多停顿一会，让"破防帧"看清楚
+	result_timer = RESULT_TIME + (BREAK_PAUSE if perfect else 0.0)
 
 
 func _damage_for(hit_count: int) -> int:
@@ -310,6 +329,10 @@ func _start_enemy_turn() -> void:
 		return
 
 	state = State.ENEMY_TURN
+
+	# 敌我双方都恢复默认姿势（破防帧 / QTE 帧在这里退场）
+	player.reset_pose()
+	enemy.reset_pose()
 
 	# ① 决定这一回合用哪一段 / 哪条路线
 	if mode == Mode.CHASE:
@@ -394,9 +417,10 @@ func _tick_enemy_turn(_delta: float) -> void:
 
 
 ## 追猎模式：抓到一次 → 沿路线走到下一段；路线走完就结束敌方回合
+## 注意：抓到的那一刻**不碎裂、不清空** —— 已经在飞的子弹继续飞，
+## 弹幕只在"进入 QTE（敌方回合真正结束）"时才破裂。
 func _advance_module() -> void:
 	enemy.stop_attack()
-	_clear_bullets()
 
 	_route_step += 1
 
@@ -428,7 +452,7 @@ func _on_module_finished() -> void:
 	if player.global_position.distance_to(enemy.global_position) < REACH_DIST:
 		return
 
-	_clear_bullets()
+	# 同样不清空弹幕：让已经在飞的子弹飞完（它们自己有 4 秒寿命）
 
 	if mode == Mode.CHASE:
 		# 追猎：这一段没抓到 → 原地重来。
@@ -449,10 +473,20 @@ func _end_enemy_turn() -> void:
 
 	enemy.stop_attack()
 	player.can_move = false
-	_clear_bullets()
+	_shatter_bullets()          # 进入 QTE（敌方回合结束）→ 场上子弹破裂
 	_start_player_turn()
 
 
+## 把场上所有子弹"打碎"（带碎片动画），用于"抓到敌人"的瞬间
+func _shatter_bullets() -> void:
+	for child in bullets.get_children():
+		if child.has_method("shatter"):
+			child.call("shatter")
+		else:
+			child.queue_free()
+
+
+## 直接清空（死了/结束了，不需要效果）
 func _clear_bullets() -> void:
 	for bullet in bullets.get_children():
 		bullet.queue_free()
@@ -478,7 +512,7 @@ func _on_enemy_died() -> void:
 	state = State.OVER
 	enemy.stop_attack()
 	player.can_move = false
-	_clear_bullets()
+	_shatter_bullets()                    # 赢了也让剩下的子弹碎掉，收尾好看
 	ui.set_cue("")
 	ui.show_message("胜利！")
 

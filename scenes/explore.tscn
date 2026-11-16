@@ -3,6 +3,8 @@
 [ext_resource type="Script" uid="uid://d0l1f84dmol3f" path="res://scripts/explore.gd" id="1_explore"]
 [ext_resource type="PackedScene" path="res://scenes/explore_player.tscn" id="2_player"]
 [ext_resource type="PackedScene" path="res://scenes/world_enemy.tscn" id="3_enemy"]
+[ext_resource type="AudioStream" uid="uid://clpl5tnh0v4po" path="res://assets/songs/AheadTheTree.wav" id="4_mn40u"]
+[ext_resource type="Script" uid="uid://bsqssiy37c27s" path="res://scenes/audio_stream_player_2d.gd" id="5_4q2mv"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_h"]
 size = Vector2(640, 16)
@@ -106,3 +108,7 @@ theme_override_colors/font_color = Color(0.75, 0.82, 0.95, 1)
 theme_override_font_sizes/font_size = 15
 text = "WASD 移动"
 vertical_alignment = 1
+
+[node name="AudioStreamPlayer2D" type="AudioStreamPlayer2D" parent="." unique_id=1182323491]
+stream = ExtResource("4_mn40u")
+script = ExtResource("5_4q2mv")

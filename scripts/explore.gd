@@ -14,6 +14,7 @@ extends Node2D
 
 
 func _ready() -> void:
+	Music.play_music("main")
 	# 等一帧，让已经打赢的敌人先把自己 queue_free 掉
 	await get_tree().process_frame
 	_refresh_hint()

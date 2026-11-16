@@ -16,7 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
-config/name="回合制战斗 · 骨架"
+config/name="回合制战斗原型"
 run/main_scene="res://scenes/explore.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
@@ -24,6 +24,8 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 
 Game="*res://scripts/game.gd"
 Sfx="*res://scripts/sfx.gd"
+Music="*res://scripts/music.gd"
+Fx="*res://scripts/fx.gd"
 
 [display]
 

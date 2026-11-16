@@ -31,6 +31,33 @@ const STEP_UP := 14.0            ## 站上台子时，身体要往上抬多少
 const ARENA_MIN := Vector2(40.0, 50.0)    ## 场地左上边界
 const ARENA_MAX := Vector2(600.0, 320.0)  ## 场地右下边界
 
+# ---- 走路动画（战斗用的精灵表同样是 6 帧：0~1 待机，2~5 走路）----
+const FRAMES_IDLE := [0, 1]
+const FRAMES_WALK := [2, 3, 4, 5]
+const IDLE_FPS := 2.5
+const WALK_FPS := 9.0
+
+# ---- 战斗专用帧表（预留，等你画好就自动生效）----
+## 现在用的是 assets/hero/hero_side_sheet.png（6 帧：待机 + 走路）。
+## 等你画好**侧面**的战斗图，把它放进 assets/hero/battle/battle_side.png，
+## 然后在 scenes/player.tscn 里把贴图换成它、hframes 设成 7，帧顺序是：
+##
+##   帧 0        待机（侧面站着）
+##   帧 1,2,3    QTE 三帧 —— 第 1 / 2 / 3 次按对，各推进一帧
+##   帧 4,5,6    被击退三帧 —— 看起来像"旋转着飞出去"
+##
+## 帧数不够（小于 7）时，代码会自动退回现在的旧表现（缩放 + 平滑推走），
+## 所以你什么时候画都行，画完换贴图就生效。
+const BATTLE_FRAME_IDLE := 0
+const BATTLE_FRAME_QTE := 1      ## 1,2,3
+const BATTLE_FRAME_KNOCK := 4    ## 4,5,6
+
+## 特殊姿势播放期间，别让走路动画抢帧
+var _pose_locked := false
+
+var _anim_time := 0.0
+var _moving := false
+
 # ---------------- 运行时状态 ----------------
 # 血量会在战斗开始时由 battle.gd 从 Game 里读过来（见 battle.gd 的 _ready）
 var hp := 1
@@ -62,6 +89,7 @@ var _knock_timer := 0.0
 func _ready() -> void:
 	add_to_group("player")       # 让敌人能通过 group 找到玩家
 	_build_aura()
+	sprite.frame = FRAMES_IDLE[0]
 
 
 # ============================================================
@@ -87,6 +115,25 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_clamp_to_arena()
 
+	# 走路动画：真在动才播走路帧，停下立刻回待机
+	_tick_animation(delta, can_move and velocity.length() > 10.0)
+
+
+## 待机 / 走路两套帧的切换（和探索场景一个逻辑）
+func _tick_animation(delta: float, moving: bool) -> void:
+	if _pose_locked:
+		return              # 正在播 QTE / 击退姿势，别抢帧
+
+	if moving != _moving:
+		_moving = moving
+		_anim_time = 0.0        # 状态切换时从第一帧开始，动作才干净
+
+	_anim_time += delta
+
+	var frames: Array = FRAMES_WALK if moving else FRAMES_IDLE
+	var fps := WALK_FPS if moving else IDLE_FPS
+	sprite.frame = frames[int(_anim_time * fps) % frames.size()]
+
 
 ## 无敌期间闪烁（让人看得出"我现在打不到"）
 func _tick_invuln(delta: float) -> void:
@@ -106,6 +153,13 @@ func _tick_move(delta: float) -> void:
 	).normalized()
 
 	velocity = dir * SPEED
+
+	# 跟着移动方向翻面（半俯：只翻面，不旋转）
+	# 上下移动时保持上一次的朝向
+	if dir.x < -0.1:
+		set_facing_left(true)
+	elif dir.x > 0.1:
+		set_facing_left(false)
 
 	if Input.is_action_just_pressed("dash"):
 		try_dash(dir)
@@ -205,13 +259,107 @@ func knock_away_from(from_pos: Vector2, distance: float = 160.0) -> void:
 		target = global_position + Vector2(0.0, up_or_down * KNOCK_MIN_DIST)
 		target.y = clampf(target.y, ARENA_MIN.y + 10.0, ARENA_MAX.y - 10.0)
 
-	# 用"速度冲量"实现：速度线性衰减时，位移 ≈ v × t / 2
+	# 有专用帧表 → 播"旋转着飞走"的三帧动画
+	if battle_frames_ready():
+		_play_knock_anim(target)
+		return
+
+	# 旧表现：用"速度冲量"推过去（速度线性衰减时，位移 ≈ v × t / 2）
 	var offset := target - global_position
 	var speed := 2.0 * offset.length() / KNOCK_TIME
 	_knock_velocity = offset.normalized() * speed
 	_knock_timer = KNOCK_TIME
 
 	_flash_aura(Color(1.0, 1.0, 1.0, 0.85))   # 白色光环，提示"我被推了"
+
+
+# ============================================================
+#  战斗姿势（预留接口，battle.gd 会调这些）
+# ============================================================
+
+## 帧表够不够用（够 7 帧才认为你画好了战斗专用图）
+func battle_frames_ready() -> bool:
+	return sprite.hframes >= 7
+
+
+## QTE：每按对一次，推进一帧
+func play_qte_step(step_index: int) -> void:
+	if battle_frames_ready():
+		_pose_locked = true
+		sprite.frame = BATTLE_FRAME_QTE + clampi(step_index, 0, 2)
+		_flash_aura(Color(1.0, 0.55, 0.35, 0.9))
+	else:
+		play_attack()          # 没画之前，用旧的"挤压"表现
+
+
+## 回到待机姿势（每回合开始 / 攻击结束调用）
+func reset_pose() -> void:
+	_pose_locked = false
+	sprite.frame = BATTLE_FRAME_IDLE if battle_frames_ready() else FRAMES_IDLE[0]
+
+
+## 被击退的"旋转三帧"位移：本体先消失，幻影边转边飞，落地后再出现
+func _play_knock_anim(target: Vector2) -> void:
+	_pose_locked = true
+	can_move = false
+	invuln = maxf(invuln, 0.7)
+	velocity = Vector2.ZERO
+
+	var from := global_position
+	sprite.visible = false
+	shadow.visible = false
+	Fx.burst(from, Color(1.0, 0.85, 0.5), 12)
+
+	var ghost := Sprite2D.new()
+	ghost.texture = sprite.texture
+	ghost.hframes = sprite.hframes
+	ghost.flip_h = sprite.flip_h
+	ghost.position = Vector2(0.0, sprite.position.y)
+	ghost.z_index = 5
+	add_child(ghost)
+
+	var duration := 0.36
+	var move := create_tween()
+	move.tween_property(ghost, "global_position", target, duration) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	for i in 3:
+		ghost.frame = BATTLE_FRAME_KNOCK + i
+		await get_tree().create_timer(duration / 3.0).timeout
+
+	move.kill()
+	ghost.queue_free()
+
+	global_position = target
+	sprite.visible = true
+	shadow.visible = true
+	sprite.frame = BATTLE_FRAME_IDLE
+	_pose_locked = false
+	can_move = true
+
+	Fx.burst(target, Color(1.0, 0.85, 0.5), 14)
+	_flash_aura(Color(1.0, 1.0, 1.0, 0.85))
+
+
+## 被击退到**剧本里写死的落点**（`knock_to` / `"knock"` 步骤用这个）
+## 落点还是会夹进场地内，避免被推到墙里
+func knock_to(target: Vector2) -> void:
+	var t := target
+	t.x = clampf(t.x, ARENA_MIN.x + 20.0, ARENA_MAX.x - 20.0)
+	t.y = clampf(t.y, ARENA_MIN.y + 10.0, ARENA_MAX.y - 10.0)
+
+	if battle_frames_ready():
+		_play_knock_anim(t)
+		return
+
+	# 旧表现：按"冲量"推过去
+	var offset := t - global_position
+	if offset.length() < 1.0:
+		return
+	var speed := 2.0 * offset.length() / KNOCK_TIME
+	_knock_velocity = offset.normalized() * speed
+	_knock_timer = KNOCK_TIME
+	_flash_aura(Color(1.0, 1.0, 1.0, 0.85))
 
 
 ## 由高台调用：0 = 回到地面，1 = 站上台子

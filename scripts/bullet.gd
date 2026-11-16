@@ -21,6 +21,7 @@ var direction := Vector2.LEFT   ## 飞行方向（单位向量）
 var speed := 210.0              ## 速度（像素/秒）
 var life := 4.0                 ## 存活时间，防止子弹永远飞
 @export var elevation := 0      ## 0 = 贴地，1 = 高飞（必须 @export，场景里才存得住）
+@export var shard_color := Color(1.0, 0.85, 0.3)   ## 破裂时碎片的颜色
 
 # ---------------- 内部状态 ----------------
 var _dead := false
@@ -59,3 +60,44 @@ func _on_body_entered(body: Node) -> void:
 	# 不管是打中玩家还是撞上掩体，子弹都消失
 	_dead = true
 	queue_free()
+
+
+## 破裂：玩家抓到敌人时，场上还在飞的子弹用这个"碎掉"，而不是直接消失。
+## 立刻停止飞行和判定，炸成几块小碎片飞散。
+func shatter() -> void:
+	if _dead:
+		return
+
+	_dead = true
+	set_deferred("monitoring", false)      # 马上失效，不会再打到人
+
+	_spawn_shards()
+	queue_free()
+
+
+func _spawn_shards() -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+
+	for i in 5:
+		var size := randf_range(1.5, 3.0)
+		var shard := Polygon2D.new()
+		shard.polygon = PackedVector2Array([
+			Vector2(-size, -size), Vector2(size, -size),
+			Vector2(size, size), Vector2(-size, size),
+		])
+		shard.color = shard_color
+		shard.global_position = global_position
+		parent.add_child(shard)
+
+		var dir := Vector2.RIGHT.rotated(randf() * TAU)
+		var dist := randf_range(8.0, 24.0)
+		var target_pos := global_position + dir * dist
+
+		var tween := shard.create_tween()
+		tween.set_parallel(true)
+		tween.tween_property(shard, "global_position", target_pos, 0.35)
+		tween.tween_property(shard, "rotation", randf_range(-4.0, 4.0), 0.35)
+		tween.tween_property(shard, "modulate:a", 0.0, 0.35)
+		tween.chain().tween_callback(shard.queue_free)

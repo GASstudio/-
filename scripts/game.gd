@@ -33,6 +33,7 @@ func _ready() -> void:
 #  场景流转
 # ============================================================
 
+
 ## 从探索场景进入战斗
 func start_battle(enemy_id: String, scene_path: String = "res://scenes/battle.tscn") -> void:
 	current_enemy_id = enemy_id

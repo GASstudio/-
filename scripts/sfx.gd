@@ -19,6 +19,13 @@ const SOUNDS := {
 	"wrong": preload("res://assets/sfx/wrong.wav"),    ## QTE 按错 / 失败
 	"win": preload("res://assets/sfx/win.wav"),        ## 战斗胜利
 	"select": preload("res://assets/sfx/select.wav"),  ## 确认 / 进场
+	"click": preload("res://assets/songs/button04b.wav"),  ## 按钮 / 继续
+
+	# 放光阶段：四个方向四个音高（从高到低：上 > 右 > 左 > 下）
+	"cue_up": preload("res://assets/sfx/uppress.wav"),
+	"cue_right": preload("res://assets/sfx/rightpress.wav"),
+	"cue_left": preload("res://assets/sfx/leftpress.wav"),
+	"cue_down": preload("res://assets/sfx/downpress.wav"),
 }
 
 ## 同时能播放几个音（多了会互相打断，一般 4~8 够用）
@@ -27,12 +34,18 @@ const VOICE_COUNT := 6
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 
+## 放光提示音专用播放器：保证同一时间只响一个
+var _cue_player: AudioStreamPlayer
+
 
 func _ready() -> void:
 	for i in VOICE_COUNT:
 		var player := AudioStreamPlayer.new()
 		add_child(player)
 		_players.append(player)
+
+	_cue_player = AudioStreamPlayer.new()
+	add_child(_cue_player)
 
 
 ## 播放一个音效。名字不在 SOUNDS 里就什么都不做（不会报错）。
@@ -46,4 +59,20 @@ func play(sound_name: String, volume_db: float = 0.0) -> void:
 
 	player.stream = SOUNDS[sound_name]
 	player.volume_db = volume_db
+	player.pitch_scale = randf_range(0.9, 1.1)
 	player.play()
+
+
+## 放光提示音：**新的会打断旧的**，保证同一时间只响一个。
+## 用在 QTE 放光阶段 —— 那里每 0.57 秒就响一下，
+## 如果音效本身比这还长（比如 1 秒），用普通 play() 就会两三个音叠在一起。
+func play_cue(sound_name: String, volume_db: float = 0.0) -> void:
+	if not SOUNDS.has(sound_name):
+		push_warning("没有这个音效：%s" % sound_name)
+		return
+
+	_cue_player.stop()
+	_cue_player.stream = SOUNDS[sound_name]
+	_cue_player.volume_db = volume_db
+	_cue_player.pitch_scale = 1.0     # 提示音不要随机变调，不然音高会乱
+	_cue_player.play()

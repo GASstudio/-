@@ -36,6 +36,7 @@ const BULLET_SPEED := 210.0       ## 子弹基础速度
 const FAN_SPEED_RATIO := 0.9      ## 扇形弹比瞄准弹慢一点
 const SCRIPT_TAIL := 1.2          ## 最后一下之后，还要留多久给玩家冲刺
 
+const TELEPORT_COLOR := Color(0.62, 0.55, 1.0)   ## 瞬移粒子的颜色
 const SWAP_SAFE_DIST := 200.0     ## 玩家离落点小于这个距离时，换边会把人击退
 const SWAP_KNOCK_DIST := 160.0    ## 击退多远
 
@@ -193,6 +194,8 @@ var after_player_turn := "boss_swap"   ## 我方回合结束后谁动
 var attacking := false
 var reach_lock := 0.0
 var bullet_container: Node2D = null
+var _swapping := false            ## 正在播粒子瞬移，防止重入
+var _fx_token := 0                ## 瞬移表现序号（后一次覆盖前一次）
 
 var _modules: Array = []          ## 当前敌人的段落表
 var _routes: Array = []           ## 当前敌人的路线表
@@ -274,7 +277,7 @@ func module_duration(index: int) -> float:
 
 ## 播放第 script_data 这一段，并把敌人摆到 at_pos
 func start_module(script_data: Array, at_pos: Vector2) -> void:
-	global_position = at_pos
+	teleport_fx(at_pos)          # 换位置时带粒子，不会"凭空跳过去"
 	_script = script_data
 
 	_elapsed = 0.0
@@ -370,7 +373,9 @@ func _play_step(step: Dictionary) -> void:
 				bool(step.get("high_all", false))
 			)
 		"swap":
-			_do_swap()
+			_do_swap(step)
+		"knock":
+			_knock_player(step)
 		"burst":
 			_charging = true
 			_charge_timer = float(step.get("charge", 0.8))
@@ -437,24 +442,72 @@ func _fire_fan(count: int, spread_deg: float, pierce_middle: bool = false, high_
 		_spawn(Vector2.RIGHT.rotated(base_angle + offset), BULLET_SPEED * FAN_SPEED_RATIO, kind)
 
 
-func _do_swap() -> void:
-	var new_x := 80.0 if global_position.x > 320.0 else 560.0
-	global_position = Vector2(new_x, 180.0)
-	reach_lock = 0.6
+func _do_swap(step: Dictionary = {}) -> void:
+	if _swapping:
+		return
+	_swapping = true
 
-	sprite.modulate = Color(1.8, 1.8, 1.8)
-	var tween := create_tween()
-	tween.tween_property(sprite, "modulate", Color.WHITE, 0.35)
+	var from := global_position
+	var new_x := 80.0 if from.x > 320.0 else 560.0
+	reach_lock = 0.9
 
+	teleport_fx(Vector2(new_x, 180.0))
+	_swapping = false
+
+	# 落点离玩家太近 → 把玩家击退
 	var target := _player()
 	if target == null:
 		return
 	if absf(target.global_position.x - new_x) >= SWAP_SAFE_DIST:
 		return
 
+	_knock_player(step)
+
+
+## 把玩家击退。落点优先用剧本里写死的 `knock_to`，没写才按"推开"算。
+func _knock_player(step: Dictionary) -> void:
+	var target := _player()
+	if target == null:
+		return
+
 	var t: Variant = target
+
+	var to: Variant = step.get("knock_to", step.get("to", null))
+	if to is Array and to.size() >= 2:
+		if t.has_method("knock_to"):
+			t.call("knock_to", Vector2(float(to[0]), float(to[1])))
+		return
+
 	if t.has_method("knock_away_from"):
 		t.call("knock_away_from", global_position, SWAP_KNOCK_DIST)
+
+
+## 敌人"闪现"到目标点：原地炸一下 → 粒子流飞过去 → 新位置出现。
+## **逻辑位置立刻到位**（子弹从新位置发射），只有画面做延迟。
+func teleport_fx(to: Vector2) -> void:
+	var from := global_position
+	global_position = to
+
+	if from.distance_to(to) < 6.0:
+		return
+
+	_fx_token += 1
+	var my_token := _fx_token
+
+	sprite.visible = false
+	Fx.burst(from, TELEPORT_COLOR, 12, 100.0, 2.0, 0.4)
+	Fx.trail(from, to, TELEPORT_COLOR, 0.3, 14)
+
+	await get_tree().create_timer(0.32).timeout
+
+	if my_token != _fx_token or not is_instance_valid(self):
+		return                     # 期间又瞬移了一次，交给新的那次收尾
+
+	sprite.visible = true
+	sprite.modulate = Color(1.8, 1.8, 1.8)
+	var tween := create_tween()
+	tween.tween_property(sprite, "modulate", Color.WHITE, 0.35)
+	Fx.burst(to, TELEPORT_COLOR, 14, 110.0, 2.2, 0.45)
 
 
 func _spawn(dir: Vector2, speed: float, kind: BulletKind = BulletKind.NORMAL) -> void:
@@ -485,14 +538,50 @@ func play_guard() -> void:
 	_flash_aura(Color(0.4, 0.7, 1.0, 0.8), 1.25, 0.25)
 
 
-func play_break() -> void:
+## 每次 QTE 按对：敌人身上炸一小片粒子（姿势不变，还是防御）
+func play_guard_hit() -> void:
+	play_guard()
+	Fx.burst(global_position, Color(0.55, 0.8, 1.0), 8, 70.0, 1.8, 0.35)
+
+
+## 破防：四拍全对才播。
+## 如果你的敌人图有第 2 帧，就切到第 2 帧（防御 → 破防姿势）；
+## 只有 1 帧的话，就只做光环 + 放大 + 抖动。
+func play_broken() -> void:
+	if sprite.hframes >= 2:
+		sprite.frame = 1
+
 	_flash_aura(Color(1.0, 0.92, 0.25, 0.95), 1.9, 0.5)
+	Fx.burst(global_position, Color(1.0, 0.9, 0.35), 18, 130.0, 2.4, 0.5)
 
 	sprite.scale = Vector2(1.35, 1.35)
 	var tween := create_tween()
 	tween.tween_property(sprite, "scale", Vector2.ONE, 0.4)
 
 	_shake()
+
+
+## 普通受击（没破防）：只有光环 + 抖动，不换姿势
+func play_hit() -> void:
+	_flash_aura(Color(1.0, 0.85, 0.4, 0.9), 1.5, 0.35)
+	Fx.burst(global_position, Color(1.0, 0.85, 0.4), 10, 90.0, 2.0, 0.4)
+
+	sprite.scale = Vector2(1.2, 1.2)
+	var tween := create_tween()
+	tween.tween_property(sprite, "scale", Vector2.ONE, 0.3)
+
+	_shake()
+
+
+## 回到防御姿势（新回合开始）
+func reset_pose() -> void:
+	sprite.frame = 0
+	sprite.scale = Vector2.ONE
+
+
+## 旧名字，保留兼容
+func play_break() -> void:
+	play_broken()
 
 
 func _shake() -> void:

@@ -38,4 +38,5 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_accept") or event.is_action_pressed("restart"):
 		_confirmed = true
+		Sfx.play("click")
 		Game.finish_battle(Game.pending_won, Game.pending_hp)
