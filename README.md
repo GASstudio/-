@@ -76,6 +76,37 @@ Game.finish_battle()  → 写存档 → 回 explore.tscn
 | 我方被击退 | 本体消失 → 三帧旋转幻影飞走 → 落地后出现（需要 7 帧图）；落点可由剧本 knock_to 写死 |
 
 粒子效果在 `scripts/fx.gd`（Autoload `Fx`），想改颜色/形状/数量都调这里。
+## 占位美术：探索角色（风衣男）
+
+探索角色现在是**AI 生成 + 程序压成像素画**的风衣男：棕色风衣、短胡茬、乱发，
+三方向（正面 / 背面 / 侧面），每方向 6 帧。
+
+| 项 | 值 |
+|---|---|
+| 精灵表 | `assets/hero/explore/explore_sheet.png`（18 帧，每帧 48×64） |
+| 人物实际高度 | **56 px** |
+| 缩放 | `Sprite2D.scale = 1` |
+| 脚底偏移 | `position.y = -21`（脚底在第 61 行） |
+| 阴影 | `Shadow.scale = 0.62` |
+| 碰撞 | `radius = 10` |
+
+### 帧布局（每块 6 帧）
+
+| 块 | 帧 | 内容 |
+|---|---|---|
+| 朝下 0~5 | 0、1 | 待机 —— **只有风衣下摆左右摆**（头/肩/腿都不动） |
+| | 2~5 | 走路：迈右脚 → 过渡 → 迈左脚 → 过渡 |
+| 朝上 6~11 | 同上 | 背面 |
+| 朝右 12~17 | 同上 | 侧面，朝左用 `flip_h` |
+
+### 源文件
+
+`assets/hero/explore/src_coat/` 里存着三张原始立绘（front / side / back，28×56 / 22×56 / 24×56），
+想重排帧直接改它们再拼表。
+
+> 生成流程：`draw_image` 出品红色底拼豆风图 → `pixelize.py` 压成 db32 像素画 →
+> 手定调色板归色 → 程序拼 18 帧（风衣段左右平移 = 摆动，腿段平移 = 走路）。
+> 旧的机器人角色备份在 `explore_sheet_prev.png`。
 ## 音效
 
 已经接好了，一行调用：
@@ -121,31 +152,17 @@ Music.stop_music()             # 淡出停掉
 
 > 注意：**WAV 可以在代码里开循环，OGG 必须在导入面板勾 Loop**。详见教程第十节。
 
-## 占位美术：角色有两套，互不影响
+## 战斗角色（暂时没换）
 
-| 用途 | 精灵表 | 帧布局 | 每帧尺寸 |
-|---|---|---|---|
-| **探索** | `assets/hero/explore/explore_sheet.png` | 6 帧横排 | **48×64** |
-| **战斗** | `assets/hero/hero_side_sheet.png` | 6 帧横排 | 32×48 |
+战斗用的还是旧的一套独立图：
 
-### 探索角色（现在用的这套）
+| 用途 | 精灵表 | 每帧 |
+|---|---|---|
+| 战斗 | `assets/hero/hero_side_sheet.png` | 32×48，6 帧 |
 
-| 帧 | 内容 |
-|---|---|
-| 0 | 站立 |
-| 1~4 | 走路（迈右脚 → 站立 → 迈左脚 → 站立） |
-| 5 | 备用 |
-
-原始三张图也留着：`raw_complete.png`、`raw_foot1.png`、`raw_footback.png`，
-加上 `preview_x3.png`（3 倍预览）。
-
-**换探索角色**：只改 `assets/hero/explore/explore_sheet.png`（保持 6 帧横排、每帧 48×64），
-或者改 `scripts/explore_player.gd` 里的 `FRAMES_IDLE` / `FRAMES_WALK`。
-
-**换战斗角色**：只改 `assets/hero/hero_side_sheet.png` 和 `scenes/player.tscn`。
-
-> 两边用的是两套独立的图，**改一边不会影响另一边**。
-> 尺寸不一样时记得同步改对应场景里 `Sprite2D.position.y`（探索是 -21，战斗是 0），阴影也跟着缩放（Shadow 的 scale = 0.62）。
+**探索和战斗是两套独立的图，改一边不影响另一边。**
+战斗角色以后要换形象时，按上面「战斗表现：帧表约定」那节的 7 帧去画，
+换 `scenes/player.tscn` 的贴图 + `hframes = 7` 就自动生效。
 
 ## 存档
 

@@ -1,4 +1,4 @@
-extends CharacterBody2D
+﻿extends CharacterBody2D
 ## ============================================================
 ## 探索场景里的玩家（半俯视角，四方向）
 ## ============================================================
@@ -24,7 +24,7 @@ extends CharacterBody2D
 const SPEED := 150.0
 
 ## 贴图相对脚底的偏移（贴图 48×64，人物脚底在第 62 行）
-const SPRITE_OFFSET_Y := -22.0
+const SPRITE_OFFSET_Y := -21.0
 
 # ---- 每块的起始帧号 ----
 const BLOCK_DOWN := 0
@@ -34,7 +34,7 @@ const BLOCK_SIDE := 12
 # ---- 块内的帧（相对位置，加上块起始帧才是真正的 sprite.frame）----
 const FRAMES_IDLE := [0, 1]
 const FRAMES_WALK := [2, 3, 4, 5]
-const IDLE_FPS := 1.0
+const IDLE_FPS := 2.0      ## 待机：风衣左右摆动，一秒两个来回
 const WALK_FPS := 4.5
 
 var _anim_time := 0.0
