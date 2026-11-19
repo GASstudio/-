@@ -34,7 +34,7 @@ const BLOCK_SIDE := 12
 # ---- 块内的帧（相对位置，加上块起始帧才是真正的 sprite.frame）----
 const FRAMES_IDLE := [0, 1]
 const FRAMES_WALK := [2, 3, 4, 5]
-const IDLE_FPS := 2.0      ## 待机：风衣左右摆动，一秒两个来回
+const IDLE_FPS := 1.2      ## 待机：衣角左-右交替，约 0.8 秒换一次
 const WALK_FPS := 4.5
 
 var _anim_time := 0.0
