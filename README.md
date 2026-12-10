@@ -250,6 +250,48 @@ theme/custom_font="res://assets/fonts/cjk_font.tres"
 战斗角色以后要换形象时，按上面「战斗表现：帧表约定」那节的 7 帧去画，
 换 `scenes/player.tscn` 的贴图 + `hframes = 7` 就自动生效。
 
+## 战斗调试场（开发战斗专用）
+
+调战斗**不用走地图**：编辑器里打开 `scenes/battle_lab.tscn`，按 **F6**。
+
+它不复制任何战斗逻辑——把原来的 `battle.tscn` / `battle_cover.tscn` /
+`battle_boss.tscn` 按需实例化进来，跑的仍是 `battle.gd` / `enemy.gd` / `player.gd`。
+改了战斗代码，调试场里看到的就是改完的样子。
+
+### 按键
+
+| 键 | 作用 |
+|---|---|
+| **1 2 3 4** | 秒切 slime_a / slime_b / slime_c / boss |
+| **Tab** | 换场地（battle ↔ battle_cover ↔ battle_boss），可以拿同一个敌人试不同场子 |
+| **G** | 无敌（每帧把血补满，专心看弹幕） |
+| **T** | 慢放 1.0 → 0.5 → 0.25 循环，调弹幕密度时最有用 |
+| **R** | 重开当前这一场 |
+| **H** | 收起/展开左边面板 |
+
+### 面板上能读到什么
+
+```
+敌人  slime_c  [3/4]  HP 72/72     ← id、第几只、血量
+场地  cover
+模式  追猎  段 1/2  路线 1          ← 追猎看路线，循环看段
+状态  敌方回合                      ← 状态机当前在哪
+本段  0.3 / 3.2 秒                  ← 这段剧本放到哪了（调节奏靠它）
+子弹  1 枚
+玩家  (60,180)  台 0  冲刺 3
+      HP 20/20  无敌 0.0
+速度  x0.25  无敌 关
+```
+
+我方回合时会多两行：QTE 的正确顺序（`↑←↓→`）、已经按到第几拍、当前命中数，
+以及**现在结算会打多少伤害**。
+
+> 打完之后**不跳结算界面**：`battle.gd` 有个 `skip_result_screen` 开关，
+> 只有调试场会打开它。所以赢了/输了都停在战斗里，直接 R 重开或 1~4 换人。
+
+> ⚠️ `ENEMY_DATA` 是脚本里的常量，**改完要重新跑**（F6 停掉再来），
+> 不能在调试场里热更新。
+
 ## 存档
 
 - 位置：`user://save.json`
@@ -279,6 +321,7 @@ theme/custom_font="res://assets/fonts/cjk_font.tres"
 | `scripts/lines.gd` | **所有台词**（按 key 取），改剧情只动这个文件 |
 | `scripts/dialog.gd` | **对话框**（Autoload `Dialog`）：打字机、空格翻页、播完才返回 |
 | `scripts/talk_npc.gd` | 地图 NPC：走过去就说话、说完记标记、头顶「！」 |
+| `scripts/battle_lab.gd` | **战斗调试场**（开发用）：秒切敌人/场地、无敌、慢放、状态面板 |
 | `scripts/sfx.gd` | **音效播放器**：`Sfx.play("名字")`，6 个播放器轮流用 |
 | `scripts/explore.gd` | 探索场景：数剩余敌人；全清后按 R 重开 |
 | `scripts/explore_player.gd` | 半俯视角的玩家（不旋转、只翻面、脚下有阴影） |

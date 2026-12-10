@@ -38,6 +38,11 @@ enum State {
 ## 当前战斗用哪种模式。普通战斗 LOOP，Boss 战改成 CHASE。
 @export var mode: Mode = Mode.LOOP
 
+## 开发用开关：为 true 时打赢/打输都**不跳结算界面**，停在战斗里等测试者处理。
+## 只有 scenes/battle_lab.tscn（战斗调试场）会把它设成 true；
+## 正常从地图进来的战斗永远是 false，行为一点没变。
+var skip_result_screen := false
+
 ## QTE：一轮要按几个方向
 const SEQ_LEN := 4
 ## QTE 放光阶段：每一下亮多久 / 两下之间灭多久 / 开始前先黑一下
@@ -504,6 +509,8 @@ func _on_player_died() -> void:
 	ui.set_cue("")
 	ui.show_message("你被打倒了……")
 
+	if skip_result_screen:
+		return
 	await get_tree().create_timer(1.4).timeout
 	Game.go_to_result(false, 0)           # 输了 → 结算界面（回车后回地图，血回满）
 
@@ -516,6 +523,8 @@ func _on_enemy_died() -> void:
 	ui.set_cue("")
 	ui.show_message("胜利！")
 
+	if skip_result_screen:
+		return
 	await get_tree().create_timer(1.4).timeout
 	Game.go_to_result(true, player.hp)    # 赢了 → 结算界面（回车后回地图，血带走）
 
