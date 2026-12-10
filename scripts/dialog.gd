@@ -54,6 +54,11 @@ var _pressed := false
 var _advance := false
 var _blink := 0.0
 
+## 这段对话是在哪个场景里开的。场景被换掉（开发者面板直接跳场景、
+## 或者别的原因切场景）时，对话框要自己收起来 —— 它是 Autoload，
+## 不跟着场景一起死，否则台词会飘到下一个场景上继续显示。
+var _owner_scene: Node = null
+
 
 func _ready() -> void:
 	layer = 100                  # 盖在战斗 UI 上面也不怕，探索里更没对手
@@ -79,6 +84,7 @@ func play(lines: Array) -> void:
 	_index = 0
 	_pressed = false
 	_advance = false
+	_owner_scene = get_tree().current_scene
 	_panel.visible = true
 
 	while _index < _queue.size():
@@ -110,6 +116,11 @@ func close() -> void:
 
 func _process(delta: float) -> void:
 	if not is_open:
+		return
+
+	# 场景被换掉了 → 这段对话作废，立刻收起来（见 _owner_scene 的注释）
+	if get_tree().current_scene != _owner_scene:
+		_close()
 		return
 
 	_blink += delta
@@ -169,6 +180,9 @@ func _unhandled_input(event: InputEvent) -> void:
 # ============================================================
 
 func _show_line(line: Dictionary) -> void:
+	if not is_open:
+		return
+
 	var speaker := str(line.get("name", ""))
 	var is_narration := speaker == ""
 
@@ -189,6 +203,8 @@ func _show_line(line: Dictionary) -> void:
 	_arrow.visible = false
 
 	while not _advance:
+		if not is_open:
+			return          # 中途被收起（切场景了），别卡在这个循环里
 		await get_tree().process_frame
 
 	_arrow.visible = false

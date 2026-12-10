@@ -67,6 +67,10 @@ const DEFAULT_ENEMY := "slime_a"
 ## 没写 "field" 时，默认在哪张场地打
 const DEFAULT_FIELD := "res://scenes/battle.tscn"
 
+## 调试工具里按什么顺序列这几只（开发者面板、战斗调试场共用同一份）
+## 想加新敌人：ENEMY_DATA 里加一项，再把它加到这个表里就行
+const ENEMY_ORDER := ["slime_a", "slime_b", "slime_c", "boss"]
+
 const ENEMY_DATA := {
 	# ---------------- 杂兵 A：慢，弹少，教学用 ----------------
 	"slime_a": {

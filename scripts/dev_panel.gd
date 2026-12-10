@@ -13,18 +13,35 @@ extends CanvasLayer
 ## 操作：↑↓ 选　←→ 改值　回车 执行　Esc / G+J 收起
 ##
 ## 它是全局的：车站、战斗、结算、战斗调试场里都能唤出。
-## 「无敌 / 慢放 / 无限冲刺」这类作弊只在这里管一份，
-## 别在别的地方再写一套（两份状态一定会走岔）。
+##
+## ★ 场景跳转也在这里：车站 / 战斗 / 战斗调试场 / 结算界面。
+##   所以别的场景里**不再需要**按数字键切敌人 —— 统一从面板进，只有一处入口。
+##
+## ★ 「无敌 / 慢放 / 无限冲刺」这类作弊也只在这里管一份，
+##   别在别的地方再写一套（两份状态一定会走岔）。
 ## ============================================================
 
-## 面板里能直接开打的敌人（顺序就是 1~4 的顺序，跟战斗调试场一致）
-const ENEMY_IDS := ["slime_a", "slime_b", "slime_c", "boss"]
+## 用 preload 而不是 class_name：全局类缓存不刷新时 class_name 会直接找不到
+const BattleEnemyScript := preload("res://scripts/enemy.gd")
+const LinesScript := preload("res://scripts/lines.gd")
+
+## 敌人列表直接用数据表里的顺序，面板和战斗调试场共用，不各写一遍
+const ENEMY_IDS := BattleEnemyScript.ENEMY_ORDER
 
 ## 时间流速档位
 const SPEEDS := [1.0, 0.5, 0.25]
 
+## 能跳去的场景。
+##   path 为空 = 打"当前选中的敌人"，场地由 ENEMY_DATA 的 "field" 决定
+const SCENES := [
+	{"name": "车站", "path": "res://scenes/explore.tscn"},
+	{"name": "战斗", "path": ""},
+	{"name": "调试场", "path": "res://scenes/battle_lab.tscn"},
+	{"name": "结算", "path": "res://scenes/result.tscn"},
+]
+
 ## 菜单项。kind 决定 ←→ 和回车怎么处理：
-##   toggle 开关 / speed 档位 / choice 选一项 / action 执行一次
+##   toggle 开关 / speed 档位 / scene 跳场景 / choice 选一场战斗 / action 执行一次
 const ITEMS := [
 	{"kind": "toggle", "name": "无敌模式"},
 	{"kind": "speed", "name": "时间流速"},
@@ -32,7 +49,8 @@ const ITEMS := [
 	{"kind": "action", "name": "回满生命"},
 	{"kind": "action", "name": "敌人削到 1 血"},
 	{"kind": "action", "name": "立即击杀当前敌人"},
-	{"kind": "choice", "name": "进入战斗"},
+	{"kind": "scene", "name": "跳转到场景"},
+	{"kind": "choice", "name": "战斗目标（回车开打）"},
 	{"kind": "action", "name": "写入全部剧情标记"},
 	{"kind": "action", "name": "清存档并回车站"},
 	{"kind": "action", "name": "重开当前场景"},
@@ -42,16 +60,13 @@ const COL_NAME := Color(0.82, 0.88, 0.98)
 const COL_SELECT := Color(1.0, 0.86, 0.42)
 const COL_VALUE := Color(0.55, 0.62, 0.75)
 
-# 用 preload 而不是 class_name：全局类缓存不刷新时 class_name 会直接找不到
-const BattleEnemyScript := preload("res://scripts/enemy.gd")
-const LinesScript := preload("res://scripts/lines.gd")
-
-# ---- 状态（别的脚本可以读，比如战斗调试场要在面板上显示） ----
+# ---- 状态（别的脚本可以读，比如战斗调试场要用 enemy_choice 当初始敌人） ----
 var is_open := false
 var god := false              ## 无敌：每帧把玩家血补满
 var infinite_dash := false    ## 无限冲刺：每帧把冲刺次数补到 99
 var speed_index := 0          ## 时间流速档位
-var enemy_choice := 0         ## 「进入战斗」选的是哪只
+var enemy_choice := 0         ## 「战斗目标」选的是哪只（索引进 ENEMY_IDS）
+var scene_choice := 0         ## 「跳转到场景」选的是哪个（索引进 SCENES）
 var selected := 0             ## 当前选中的菜单项
 
 var _g_down := false
@@ -203,29 +218,67 @@ func _adjust(direction: int) -> void:
 		"speed":
 			speed_index = (speed_index + direction + SPEEDS.size()) % SPEEDS.size()
 			Engine.time_scale = SPEEDS[speed_index]
+		"scene":
+			scene_choice = (scene_choice + direction + SCENES.size()) % SCENES.size()
 		"choice":
 			enemy_choice = (enemy_choice + direction + ENEMY_IDS.size()) % ENEMY_IDS.size()
 	_refresh()
 
 
 func _activate() -> void:
-	# 开关和档位：回车等于"改一下"
 	var kind := str(ITEMS[selected]["kind"])
-	if kind == "toggle" or kind == "speed":
-		_adjust(1)
-		return
-	if kind == "choice":
-		_start_battle()
-		return
+	match kind:
+		"toggle", "speed":
+			_adjust(1)          # 开关和档位：回车等于"改一下"
+		"scene":
+			_go_scene()
+		"choice":
+			_start_battle()
+		"action":
+			match selected:
+				3: _heal()
+				4: _enemy_to_one_hp()
+				5: _kill_enemy()
+				8: _grant_flags()
+				9: _wipe_save()
+				10: _reload_scene()
 
-	match selected:
-		3: _heal()
-		4: _enemy_to_one_hp()
-		5: _kill_enemy()
-		7: _grant_flags()
-		8: _wipe_save()
-		9: _reload_scene()
 
+# ---------------- 场景跳转 ----------------
+
+## 「跳转到场景」：车站 / 战斗（选中敌人）/ 调试场 / 结算
+func _go_scene() -> void:
+	var choice := scene_choice
+	_close()                 # 先解除暂停：切场景要在非暂停状态下走
+
+	match choice:
+		0:
+			Game.player_hp = Game.MAX_HP
+			get_tree().call_deferred("change_scene_to_file", "res://scenes/explore.tscn")
+		1:
+			_start_battle()
+		2:
+			# 调试场会自己读 DevPanel.enemy_choice 当初始敌人，这里不用传参
+			get_tree().call_deferred("change_scene_to_file", "res://scenes/battle_lab.tscn")
+		3:
+			# 结算界面读的是 Game.pending_*，这里造一个"刚打赢"的结果出来
+			Game.pending_won = true
+			Game.pending_hp = maxi(Game.player_hp, 1)
+			get_tree().call_deferred("change_scene_to_file", "res://scenes/result.tscn")
+
+
+## 「战斗目标」回车：直接用选中的这只开打，场地由 ENEMY_DATA 的 field 决定
+func _start_battle() -> void:
+	var id: String = ENEMY_IDS[enemy_choice]
+	var data: Dictionary = BattleEnemyScript.ENEMY_DATA.get(id, {})
+	var arena := str(data.get("field", BattleEnemyScript.DEFAULT_FIELD))
+
+	_close()
+	Game.player_hp = Game.MAX_HP    # 测试用，每次满血开打
+	Game.start_battle(id, arena)
+
+
+# ---------------- 一次性动作 ----------------
 
 func _heal() -> void:
 	Game.player_hp = Game.MAX_HP
@@ -244,16 +297,6 @@ func _kill_enemy() -> void:
 	var e := _enemy()
 	if e != null:
 		e.take_damage(e.hp)      # 打到 0 会走正常的"胜利"流程
-
-
-func _start_battle() -> void:
-	var id: String = ENEMY_IDS[enemy_choice]
-	var data: Dictionary = BattleEnemyScript.ENEMY_DATA.get(id, {})
-	var arena := str(data.get("field", BattleEnemyScript.DEFAULT_FIELD))
-
-	_close()
-	Game.player_hp = Game.MAX_HP    # 测试用，每次满血开打
-	Game.start_battle(id, arena)
 
 
 func _grant_flags() -> void:
@@ -285,7 +328,9 @@ func _value_of(index: int) -> String:
 		2:
 			return "开" if infinite_dash else "关"
 		6:
-			return ENEMY_IDS[enemy_choice]
+			return str(SCENES[scene_choice]["name"])
+		7:
+			return str(ENEMY_IDS[enemy_choice])
 		_:
 			return "执行"
 
@@ -335,8 +380,8 @@ func _build() -> void:
 	_root.add_child(dim)
 
 	_panel = Panel.new()
-	_panel.position = Vector2(84, 18)
-	_panel.size = Vector2(472, 324)
+	_panel.position = Vector2(84, 6)
+	_panel.size = Vector2(472, 348)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.04, 0.05, 0.09, 0.97)
 	style.border_color = Color(0.45, 0.52, 0.72, 0.95)
@@ -347,7 +392,7 @@ func _build() -> void:
 
 	var title := Label.new()
 	title.position = Vector2(16, 8)
-	title.size = Vector2(440, 24)
+	title.size = Vector2(300, 24)
 	title.text = "开发者面板"
 	title.add_theme_font_size_override("font_size", 15)
 	title.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -377,7 +422,7 @@ func _build() -> void:
 
 	_vbox = VBoxContainer.new()
 	_vbox.position = Vector2(18, 64)
-	_vbox.size = Vector2(436, 232)
+	_vbox.size = Vector2(436, 252)
 	_vbox.add_theme_constant_override("separation", 3)
 	_panel.add_child(_vbox)
 
@@ -400,7 +445,7 @@ func _build() -> void:
 		_rows.append({"name": name_label, "value": value_label})
 
 	var hint := Label.new()
-	hint.position = Vector2(16, 300)
+	hint.position = Vector2(16, 324)
 	hint.size = Vector2(440, 16)
 	hint.text = "↑↓ 选择　←→ 改值　回车 执行"
 	hint.add_theme_font_size_override("font_size", 10)

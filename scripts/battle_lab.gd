@@ -11,11 +11,14 @@ extends Node2D
 ## 玩家坐标/高度/冲刺数、场上子弹数。
 ##
 ## 按键：
-##   1 2 3 4  秒切四只敌人（slime_a / slime_b / slime_c / boss）
 ##   Tab      换场地（battle / battle_cover / battle_boss）
 ##   R        重开当前这一场
 ##   H        收起/展开左边面板
-##   G + J    **开发者面板**（无敌 / 慢放 / 无限冲刺 / 直接开打，见 dev_panel.gd）
+##   G + J    **开发者面板**：切敌人、无敌、慢放、直接开打都在里面（dev_panel.gd）
+##
+## 注意：这里**没有数字键切敌人**了。切敌人统一从开发者面板进 ——
+## 「战斗目标」选好 → 回车开打，或者「跳转到场景」选"调试场"再进。
+## 调试场第一次进来时，用的就是面板里当前选中的那只敌人。
 ##
 ## 作弊开关不在这里做：无敌和慢放统一由 DevPanel 管一份，
 ## 这里只负责"换敌人、换场地、看数值"。
@@ -28,7 +31,11 @@ extends Node2D
 ## 不能在这个界面里热更。
 ## ============================================================
 
-const ENEMY_IDS := ["slime_a", "slime_b", "slime_c", "boss"]
+## 用 preload 而不是 class_name：全局类缓存不刷新时 class_name 会直接找不到
+const BattleEnemyScript := preload("res://scripts/enemy.gd")
+
+## 敌人列表共用数据表里的顺序（开发者面板也用这一份，不各写一遍）
+const ENEMY_IDS := BattleEnemyScript.ENEMY_ORDER
 
 ## Tab 轮换的场地表。每只敌人"默认"用哪张，写在 ENEMY_DATA 的 "field" 里。
 const ARENAS := [
@@ -41,8 +48,6 @@ const SPEED_TEXT := {1.0: "x1.00", 0.5: "x0.50", 0.25: "x0.25"}
 const ARROWS := {"up": "↑", "down": "↓", "left": "←", "right": "→"}
 const STATE_NAMES := ["我方回合", "结算停顿", "敌方回合", "已结束"]
 
-const BattleEnemyScript := preload("res://scripts/enemy.gd")
-
 var _index := 0
 var _arena_path := ""
 var _arena: Node = null
@@ -54,7 +59,8 @@ var _arena: Node = null
 
 
 func _ready() -> void:
-	_load(0)
+	# 初始敌人 = 开发者面板里「战斗目标」选中的那只（默认第一只）
+	_load(DevPanel.enemy_choice)
 
 
 # ============================================================
@@ -84,7 +90,7 @@ func _load(enemy_index: int, arena_override: String = "") -> void:
 	_arena.skip_result_screen = true    # 打完不跳结算界面
 	holder.add_child(_arena)
 
-	help.text = "%s　|　1~4 切敌人　Tab 换场地　R 重开　H 收面板　G+J 开发者面板" % id
+	help.text = "%s　|　Tab 换场地　R 重开　H 收面板　G+J 开发者面板（切敌人也在里面）" % id
 
 
 # ============================================================
@@ -97,14 +103,6 @@ func _input(event: InputEvent) -> void:
 		return
 
 	match key.keycode:
-		KEY_1:
-			_load(0)
-		KEY_2:
-			_load(1)
-		KEY_3:
-			_load(2)
-		KEY_4:
-			_load(3)
 		KEY_TAB:
 			var next := (ARENAS.find(_arena_path) + 1) % ARENAS.size()
 			_load(_index, ARENAS[next])
