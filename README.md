@@ -1,4 +1,4 @@
-﻿# 游戏骨架 · 探索 → 战斗 → 回探索
+# 游戏骨架 · 探索 → 战斗 → 回探索
 
 这是一个**能跑通整个循环**的最小工程。战斗系统已经接好了，
 你在它上面加内容就行，不用再碰场景切换和状态传递。
@@ -152,6 +152,92 @@ Music.stop_music()             # 淡出停掉
 
 > 注意：**WAV 可以在代码里开循环，OGG 必须在导入面板勾 Loop**。详见教程第十节。
 
+## 第一幕开场：车站（2026-12-10 加）
+
+现在按 F5 进去看到的是**第一幕开场**，顺序是：
+
+```
+出生在站台最左边
+   │  自动放两句旁白（只在第一次进游戏时放）
+   ↓
+往右走，走到戴帽子的委托人身上
+   │  对话：给委托 + 问"你为什么要去那座山？"
+   ↓
+三只史莱姆同时在场上出现（之前是藏起来的）
+   │  撞谁打谁
+   ↓
+通道清空 → 左上角提示按 R 重开
+```
+
+### 剧情标记（`Game.flags`）
+
+"故事走到哪一步"和"打赢过谁"是两回事，所以分开存：
+
+| 标记 | 什么时候设上 | 谁在等它 |
+|---|---|---|
+| `act1_intro` | 开场旁白放完 | 下次进场景不再重播 |
+| `act1_task_taken` | 和委托人说完话 | 三只史莱姆靠它"到点才出现" |
+
+用法：
+
+```gdscript
+Game.has_flag("act1_task_taken")   # 问
+Game.set_flag("act1_task_taken")   # 记（会存档，并发 flag_set 信号）
+```
+
+标记写进 `save.json` 的 `flags` 数组，`Game.reset_progress()`（按 R）会一起清掉。
+旧存档（v1，没这一段）照样能读。
+
+### 对话框怎么用
+
+```gdscript
+await Dialog.play([
+    "旁白两句，可以不带名字。",
+    {"name": "委托人", "text": "护送一批货。", "color": Color(1, 0.8, 0.4)},
+])
+```
+
+- 空格 / 回车 / 鼠标左键：打字机没打完就先打完，打完了就下一句
+- `await` 到玩家全部看完才返回，所以可以直接接着写剧情
+- 打开期间 `Dialog.is_open == true`，`explore_player.gd` 看到就不让动
+- 只想播一次：`await Dialog.play_once("act1_intro", Lines.lines("intro"))`（播完自动记标记）
+
+**加一段新对话**：在 `scripts/lines.gd` 的 `LINES` 里加一个 key，然后在 NPC 的
+`Dialogue Key` 里填这个 key。场景和代码都不用改。
+
+### 加一个 NPC
+
+1. 复制 `scenes/talk_npc.tscn`，拖进 `explore.tscn` 的 `Entities` 下
+2. 检查器里填三个值：
+   - **Dialogue Key**：`lines.gd` 里的 key
+   - **Flag Key**：说完记哪个标记（留空 = 不记，可以反复搭话）
+   - **Repeat Key**：已经说过之后再撞他说哪段（留空 = 不再理你）
+
+### 敌人"到点才出现"
+
+`world_enemy.tscn` 新加了一个属性 **Requires Flag**（默认空 = 一直在）。
+填了标记名，它就先隐藏、关掉碰撞区，等 `Game.set_flag()` 喊到这个名字才当场出现
+（不是 `queue_free` 掉，因为玩家正站在场景里，要它冒出来）。
+
+Boss 的 `requires`（打赢过谁）是另一套，两套可以同时用。
+
+## 中文字体（2026-12-10 修）
+
+**以前全游戏的中文都是方框。** Godot 默认字体是 Open Sans，没有汉字字形，
+`Label` 会拿豆腐块顶上 —— 但看上去只是"字怪怪的"，很容易以为是字号问题。
+
+修法：`assets/fonts/cjk_font.tres` 是一个 `SystemFont`，直接用系统里的字体
+（微软雅黑 → 雅黑 → 黑体 → 宋体 依次尝试，系统里总有一个），
+然后 `project.godot` 里一行：
+
+```ini
+[gui]
+theme/custom_font="res://assets/fonts/cjk_font.tres"
+```
+
+这样**全项目所有 UI 文字**都自动带上中文，不用逐个节点设置，
+也不用往仓库里塞几十兆的字体文件。
+
 ## 战斗角色（暂时没换）
 
 战斗用的还是旧的一套独立图：
@@ -189,7 +275,10 @@ Music.stop_music()             # 淡出停掉
 
 | 文件 | 管什么 |
 |---|---|
-| `scripts/game.gd` | **全局状态 + 存档**：血量、打赢过谁、当前在打谁、存读盘 |
+| `scripts/game.gd` | **全局状态 + 存档**：血量、打赢过谁、剧情标记、当前在打谁、存读盘 |
+| `scripts/lines.gd` | **所有台词**（按 key 取），改剧情只动这个文件 |
+| `scripts/dialog.gd` | **对话框**（Autoload `Dialog`）：打字机、空格翻页、播完才返回 |
+| `scripts/talk_npc.gd` | 地图 NPC：走过去就说话、说完记标记、头顶「！」 |
 | `scripts/sfx.gd` | **音效播放器**：`Sfx.play("名字")`，6 个播放器轮流用 |
 | `scripts/explore.gd` | 探索场景：数剩余敌人；全清后按 R 重开 |
 | `scripts/explore_player.gd` | 半俯视角的玩家（不旋转、只翻面、脚下有阴影） |
@@ -214,10 +303,13 @@ Music.stop_music()             # 淡出停掉
 
 | id | 血量 | 模式 | 段数 | 场地 | 出场条件 |
 |---|---|---|---|---|---|
-| `slime_a` | 40 | 循环 | 1 段 | `battle.tscn` | 一直在 |
-| `slime_b` | 56 | 循环 | 2 段 | `battle.tscn` | 一直在 |
-| `slime_c` | 72 | **追猎** | 3 段 + 2 条路线 | `battle_cover.tscn` | 一直在 |
+| `slime_a` | 40 | 循环 | 1 段 | `battle.tscn` | 接过委托后 |
+| `slime_b` | 56 | 循环 | 2 段 | `battle.tscn` | 接过委托后 |
+| `slime_c` | 72 | **追猎** | 3 段 + 2 条路线 | `battle_cover.tscn` | 接过委托后 |
 | `boss` | **140** | **追猎** | 3 段 + 3 条路线 | `battle_boss.tscn` | **三只杂兵全打完才出现** |
+
+> 前三只的"接过委托后"是 `world_enemy.tscn` 的 **Requires Flag** = `act1_task_taken`，
+> 不是 `ENEMY_DATA` 里的 `requires`。Boss 用的是 `requires`（打赢过谁）。
 
 Boss 的出场条件写在 **`enemy.gd` 的 `ENEMY_DATA`** 里（boss 那一项）：
 
@@ -313,13 +405,21 @@ const SPRITE_OFFSET_Y := -14.0 # 贴图相对脚底的偏移
 
 ## 现在还是占位的
 
-- 美术：全是色块和两张小图
-- 音效：没有
-- 关卡：只有这一个房间
-- 战斗入口：碰到就打，没有对话/演出
-- 剧情：没有
+- 美术：探索角色是压好的像素画；NPC / 敌人 / 场景还是色块和旧占位图
+- 音效：全是程序生成的占位音
+- 关卡：第一幕只有"车站"这一个房间。**打完三只史莱姆之后还没有下文**
+  （剧本里的第 4 步「仓库」、以及第二幕地牢都还没做）
+- 剧情：第一幕的车站开场和委托已经进游戏了；第二、三幕只有剧本，没进游戏
 
 ## 已修过的坑（记一下，以后别踩）
+
+**中文全是方框**：Godot 默认字体 Open Sans 没有汉字字形。别去调字号/字距，
+要在 `[gui] theme/custom_font` 里挂一个 `SystemFont`（见上面「中文字体」那节）。
+
+**`class_name` 靠全局类缓存，缓存没刷新就报 `Identifier not declared`**：
+`lines.gd` 一开始写成 `class_name Lines`，跑起来直接 Parse Error，
+只有编辑器重扫过 `.godot/` 才行。现在改成每个用它的脚本头上写
+`const Lines := preload("res://scripts/lines.gd")`，每次都当场解析，稳。
 
 **在碰撞回调里直接切场景会报错**：
 

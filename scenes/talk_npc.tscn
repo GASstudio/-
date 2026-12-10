@@ -1,0 +1,81 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/talk_npc.gd" id="1_npc"]
+[ext_resource type="Texture2D" path="res://assets/shadow.png" id="2_shadow"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_touch"]
+radius = 26.0
+
+[node name="TalkNpc" type="Node2D"]
+script = ExtResource("1_npc")
+
+[node name="Shadow" type="Sprite2D" parent="."]
+position = Vector2(0, 8)
+scale = Vector2(0.58, 0.58)
+texture = ExtResource("2_shadow")
+
+[node name="CoatBack" type="Polygon2D" parent="."]
+color = Color(0.13, 0.15, 0.21, 1)
+polygon = PackedVector2Array(-14, -40, -18, -14, -16, 0, 16, 0, 18, -14, 14, -40)
+
+[node name="Coat" type="Polygon2D" parent="."]
+color = Color(0.2, 0.23, 0.31, 1)
+polygon = PackedVector2Array(-11, -40, 11, -40, 14, -12, 12, 0, -12, 0, -14, -12)
+
+[node name="Lapel" type="Polygon2D" parent="."]
+color = Color(0.31, 0.35, 0.45, 1)
+polygon = PackedVector2Array(-9, -40, -2, -40, -4, -20, -8, -18)
+
+[node name="Lapel2" type="Polygon2D" parent="."]
+color = Color(0.31, 0.35, 0.45, 1)
+polygon = PackedVector2Array(9, -40, 2, -40, 4, -20, 8, -18)
+
+[node name="Scarf" type="Polygon2D" parent="."]
+color = Color(0.66, 0.32, 0.22, 1)
+polygon = PackedVector2Array(-8, -41, 8, -41, 5, -35, -5, -35)
+
+[node name="Neck" type="Polygon2D" parent="."]
+color = Color(0.68, 0.53, 0.42, 1)
+polygon = PackedVector2Array(-3, -47, 3, -47, 3, -40, -3, -40)
+
+[node name="Head" type="Polygon2D" parent="."]
+color = Color(0.86, 0.71, 0.57, 1)
+polygon = PackedVector2Array(-4, -59, 4, -59, 7, -56, 7, -50, 4, -47, -4, -47, -7, -50, -7, -56)
+
+[node name="EyeL" type="Polygon2D" parent="."]
+color = Color(0.16, 0.14, 0.16, 1)
+polygon = PackedVector2Array(-4, -54, -2, -54, -2, -52, -4, -52)
+
+[node name="EyeR" type="Polygon2D" parent="."]
+color = Color(0.16, 0.14, 0.16, 1)
+polygon = PackedVector2Array(2, -54, 4, -54, 4, -52, 2, -52)
+
+[node name="HatBrim" type="Polygon2D" parent="."]
+color = Color(0.09, 0.1, 0.14, 1)
+polygon = PackedVector2Array(-14, -60, 14, -60, 14, -56, -14, -56)
+
+[node name="HatCrown" type="Polygon2D" parent="."]
+color = Color(0.09, 0.1, 0.14, 1)
+polygon = PackedVector2Array(-8, -69, 8, -69, 8, -60, -8, -60)
+
+[node name="HatBand" type="Polygon2D" parent="."]
+color = Color(0.5, 0.26, 0.18, 1)
+polygon = PackedVector2Array(-8, -61, 8, -61, 8, -59, -8, -59)
+
+[node name="Marker" type="Label" parent="."]
+offset_left = -20.0
+offset_top = -96.0
+offset_right = 20.0
+offset_bottom = -76.0
+theme_override_colors/font_color = Color(1, 0.86, 0.36, 1)
+theme_override_font_sizes/font_size = 16
+text = "！"
+horizontal_alignment = 1
+
+[node name="Touch" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Touch"]
+position = Vector2(0, -16)
+shape = SubResource("CircleShape2D_touch")

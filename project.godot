@@ -1,4 +1,4 @@
-﻿; Engine configuration file.
+; Engine configuration file.
 ; It's best edited using the editor UI and not directly,
 ; since the parameters that go here are not all obvious.
 ;
@@ -26,6 +26,7 @@ Game="*res://scripts/game.gd"
 Sfx="*res://scripts/sfx.gd"
 Music="*res://scripts/music.gd"
 Fx="*res://scripts/fx.gd"
+Dialog="*res://scripts/dialog.gd"
 
 [display]
 
@@ -34,6 +35,12 @@ window/size/viewport_height=360
 window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
+
+[gui]
+
+; 默认字体（Open Sans）没有中文字形，中文会渲染成空格子。
+; 这里换成系统字体（微软雅黑），全项目的 UI 文字都会用它。
+theme/custom_font="res://assets/fonts/cjk_font.tres"
 
 [input]
 

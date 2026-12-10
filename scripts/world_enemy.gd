@@ -19,7 +19,13 @@ extends Node2D
 ## 出现条件写在 enemy.gd 的 ENEMY_DATA 里（那个敌人的 "requires" 字段）。
 ## 这里不再用场景属性，避免编辑器重存场景时把属性弄丢。
 
+## 剧情标记：只写一个普通字符串，所以放场景里是安全的（不会像数组那样被弄丢）。
+## 不填 = 一直在；填了 = 那个标记设上之后才出现（见 Lines.FLAG_TASK）。
+## 剧情标记和"打赢过谁"是两件事：前者是故事走到哪，后者是战绩。
+@export var requires_flag := ""
+
 var _triggered := false
+var _dormant := false
 
 @onready var touch: Area2D = $Touch
 
@@ -39,6 +45,26 @@ func _ready() -> void:
 				queue_free()
 				return
 
+	# 剧情还没走到这一步 → 先藏着，等 Game 通知"标记设上了"再出现
+	# （不能直接 queue_free：玩家就站在这个场景里，得要它当场冒出来）
+	if requires_flag != "" and not Game.has_flag(requires_flag):
+		_dormant = true
+		visible = false
+		touch.set_deferred("monitoring", false)
+		Game.flag_set.connect(_on_flag_set)
+		return
+
+	touch.body_entered.connect(_on_body_entered)
+
+
+## 剧情标记设上 → 如果等的就是我，出现
+func _on_flag_set(flag_name: String) -> void:
+	if not _dormant or flag_name != requires_flag:
+		return
+
+	_dormant = false
+	visible = true
+	touch.set_deferred("monitoring", true)
 	touch.body_entered.connect(_on_body_entered)
 
 

@@ -1,4 +1,4 @@
-﻿extends CharacterBody2D
+extends CharacterBody2D
 ## ============================================================
 ## 探索场景里的玩家（半俯视角，四方向）
 ## ============================================================
@@ -51,6 +51,13 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# 对话框开着的时候人不能动（键还留在原地，衣角照旧在飘）
+	if Dialog.is_open:
+		velocity = Vector2.ZERO
+		move_and_slide()
+		_tick_animation(delta, false)
+		return
+
 	# 八方向移动，先归一化再乘速度，斜着走才不会更快
 	var dir := Vector2(
 		Input.get_axis("move_left", "move_right"),
