@@ -47,6 +47,7 @@ const SWAP_KNOCK_DIST := 160.0    ## 击退多远
 #    "hp"                这场战斗多少血
 #    "mode"              "loop" 循环 / "chase" 追猎
 #    "after_player_turn" "boss_swap"（玩家不动）或 "player_reset"（玩家退回远处）
+#    "field"             这只敌人默认在哪张战斗场地打（开发者面板/调试场会读）
 #    "modules"           段落表：{ "pos": 站位, "script": [ 动作... ] }
 #    "routes"            追猎模式的路线表（数字 = modules 的下标）
 #
@@ -63,12 +64,16 @@ const SWAP_KNOCK_DIST := 160.0    ## 击退多远
 
 const DEFAULT_ENEMY := "slime_a"
 
+## 没写 "field" 时，默认在哪张场地打
+const DEFAULT_FIELD := "res://scenes/battle.tscn"
+
 const ENEMY_DATA := {
 	# ---------------- 杂兵 A：慢，弹少，教学用 ----------------
 	"slime_a": {
 		"hp": 40,
 		"mode": "loop",
 		"after_player_turn": "boss_swap",
+		"field": "res://scenes/battle.tscn",
 		"modules": [
 			{
 				"pos": Vector2(520, 180),
@@ -87,6 +92,7 @@ const ENEMY_DATA := {
 		"hp": 56,
 		"mode": "loop",
 		"after_player_turn": "player_reset",
+		"field": "res://scenes/battle.tscn",
 		"modules": [
 			{
 				"pos": Vector2(520, 180),
@@ -113,6 +119,7 @@ const ENEMY_DATA := {
 		"hp": 72,
 		"mode": "chase",
 		"after_player_turn": "player_reset",
+		"field": "res://scenes/battle_cover.tscn",
 		"modules": [
 			{
 				"pos": Vector2(520, 180),
@@ -146,6 +153,7 @@ const ENEMY_DATA := {
 		"hp": 140,
 		"mode": "chase",
 		"after_player_turn": "player_reset",
+		"field": "res://scenes/battle_boss.tscn",
 		# 出场条件：这几个敌人 id 都打赢了，我才会出现在地图上
 		"requires": ["slime_a", "slime_b", "slime_c"],
 		"modules": [
@@ -215,6 +223,8 @@ var _pending_burst: Dictionary = {}
 
 func _ready() -> void:
 	_build_aura()
+	# 打个组，开发者面板/调试工具靠它找"场上那只敌人"
+	add_to_group("battle_enemy")
 	# 先记住场景里摆的位置，段落里没写 "pos" 时就用它
 	_scene_pos = global_position
 	load_enemy(DEFAULT_ENEMY)

@@ -27,6 +27,7 @@ Sfx="*res://scripts/sfx.gd"
 Music="*res://scripts/music.gd"
 Fx="*res://scripts/fx.gd"
 Dialog="*res://scripts/dialog.gd"
+DevPanel="*res://scripts/dev_panel.gd"
 
 [display]
 

@@ -8,51 +8,44 @@ extends Node2D
 ##
 ## 屏幕上会实时摊开战斗内部状态：敌人血量、模式、当前段、
 ## QTE 的正确顺序、已经按到第几拍、现在结算会打多少伤害、
-## 玩家坐标/高度/冲刺数、场上子弹数、当前时间缩放。
+## 玩家坐标/高度/冲刺数、场上子弹数。
 ##
-## 按键（这些键都在 _input 里吃掉，不会传给战斗）：
+## 按键：
 ##   1 2 3 4  秒切四只敌人（slime_a / slime_b / slime_c / boss）
-##   Tab      换场地（battle ↔ battle_cover ↔ battle_boss）
-##   G        无敌（每帧把血补满，用来专心看弹幕）
-##   T        慢放（1.0 → 0.5 → 0.25 循环，调弹幕密度时很有用）
+##   Tab      换场地（battle / battle_cover / battle_boss）
 ##   R        重开当前这一场
 ##   H        收起/展开左边面板
+##   G + J    **开发者面板**（无敌 / 慢放 / 无限冲刺 / 直接开打，见 dev_panel.gd）
+##
+## 作弊开关不在这里做：无敌和慢放统一由 DevPanel 管一份，
+## 这里只负责"换敌人、换场地、看数值"。
 ##
 ## 设计原则：**这里不复制任何战斗逻辑**。
 ## 它只是把原来的 battle 场景实例化进来，跑的仍然是 battle.gd / enemy.gd /
 ## player.gd 那一套。改了战斗代码，调试场里看到的就是改完的样子。
-## 唯一的额外开关是 battle.gd 的 skip_result_screen：打完不跳结算界面。
 ##
 ## 改数值要注意：ENEMY_DATA 是脚本里的常量，改完要**重新跑**（F6），
 ## 不能在这个界面里热更。
 ## ============================================================
 
-## 调试场自己的"敌人 → 场地"表。
-## ⚠️ 正式流程里，场地是写在 explore.tscn 每个敌人的 Battle Scene 上的；
-##    这张表只是给调试场用的副本，两边改了记得一起改。
-const ENEMIES := [
-	{"id": "slime_a", "field": "battle"},
-	{"id": "slime_b", "field": "battle"},
-	{"id": "slime_c", "field": "cover"},
-	{"id": "boss", "field": "boss"},
+const ENEMY_IDS := ["slime_a", "slime_b", "slime_c", "boss"]
+
+## Tab 轮换的场地表。每只敌人"默认"用哪张，写在 ENEMY_DATA 的 "field" 里。
+const ARENAS := [
+	"res://scenes/battle.tscn",
+	"res://scenes/battle_cover.tscn",
+	"res://scenes/battle_boss.tscn",
 ]
 
-const FIELDS := {
-	"battle": "res://scenes/battle.tscn",
-	"cover": "res://scenes/battle_cover.tscn",
-	"boss": "res://scenes/battle_boss.tscn",
-}
-const FIELD_ORDER := ["battle", "cover", "boss"]
-
-const SPEEDS := [1.0, 0.5, 0.25]
+const SPEED_TEXT := {1.0: "x1.00", 0.5: "x0.50", 0.25: "x0.25"}
 const ARROWS := {"up": "↑", "down": "↓", "left": "←", "right": "→"}
 const STATE_NAMES := ["我方回合", "结算停顿", "敌方回合", "已结束"]
 
+const BattleEnemyScript := preload("res://scripts/enemy.gd")
+
 var _index := 0
-var _field_key := ""
+var _arena_path := ""
 var _arena: Node = null
-var _god := false
-var _speed_index := 0
 
 @onready var holder: Node2D = $Arena
 @onready var panel: ColorRect = $HUD/Panel
@@ -64,21 +57,18 @@ func _ready() -> void:
 	_load(0)
 
 
-func _exit_tree() -> void:
-	# 慢放是全局设置，离开调试场一定要还原，否则整个游戏都会变慢
-	Engine.time_scale = 1.0
-
-
 # ============================================================
 #  载入 / 切换
 # ============================================================
 
-func _load(enemy_index: int, field_override: String = "") -> void:
-	_index = clampi(enemy_index, 0, ENEMIES.size() - 1)
+func _load(enemy_index: int, arena_override: String = "") -> void:
+	_index = clampi(enemy_index, 0, ENEMY_IDS.size() - 1)
+	var id: String = ENEMY_IDS[_index]
 
-	var entry: Dictionary = ENEMIES[_index]
-	var id := str(entry["id"])
-	_field_key = field_override if field_override != "" else str(entry["field"])
+	# 场地优先用调用方指定的（Tab），否则用数据表里这只敌人的默认场地
+	var data: Dictionary = BattleEnemyScript.ENEMY_DATA.get(id, {})
+	_arena_path = arena_override if arena_override != "" \
+		else str(data.get("field", BattleEnemyScript.DEFAULT_FIELD))
 
 	# 换场子前先把旧的那个整棵摘掉，否则场上会短暂存在两个玩家（敌人瞄错人）
 	if _arena != null:
@@ -90,15 +80,15 @@ func _load(enemy_index: int, field_override: String = "") -> void:
 	Game.player_hp = Game.MAX_HP
 	Game.current_enemy_id = id          # battle.gd 就是靠这个知道要打谁
 
-	_arena = load(FIELDS[_field_key]).instantiate()
+	_arena = load(_arena_path).instantiate()
 	_arena.skip_result_screen = true    # 打完不跳结算界面
 	holder.add_child(_arena)
 
-	_help_hint(id)
+	help.text = "%s　|　1~4 切敌人　Tab 换场地　R 重开　H 收面板　G+J 开发者面板" % id
 
 
 # ============================================================
-#  输入（在这里吃掉，免得战斗也响应）
+#  输入
 # ============================================================
 
 func _input(event: InputEvent) -> void:
@@ -116,15 +106,10 @@ func _input(event: InputEvent) -> void:
 		KEY_4:
 			_load(3)
 		KEY_TAB:
-			var next := (FIELD_ORDER.find(_field_key) + 1) % FIELD_ORDER.size()
-			_load(_index, FIELD_ORDER[next])
+			var next := (ARENAS.find(_arena_path) + 1) % ARENAS.size()
+			_load(_index, ARENAS[next])
 		KEY_R:
-			_load(_index, _field_key)
-		KEY_G:
-			_god = not _god
-		KEY_T:
-			_speed_index = (_speed_index + 1) % SPEEDS.size()
-			Engine.time_scale = SPEEDS[_speed_index]
+			_load(_index, _arena_path)
 		KEY_H:
 			panel.visible = not panel.visible
 			help.visible = panel.visible
@@ -135,14 +120,10 @@ func _input(event: InputEvent) -> void:
 
 
 # ============================================================
-#  每帧：无敌 + 刷新面板
+#  每帧刷新面板
 # ============================================================
 
 func _process(_delta: float) -> void:
-	if _god:
-		var p := _player()
-		if p != null:
-			p.hp = p.max_hp
 	if panel.visible:
 		_update_info()
 
@@ -162,8 +143,8 @@ func _update_info() -> void:
 
 	# ---- 这一场是谁、在哪里 ----
 	lines.append("敌人  %s  [%d/4]  HP %d/%d"
-		% [str(ENEMIES[_index]["id"]), _index + 1, e.hp, e.max_hp])
-	lines.append("场地  %s" % _field_key)
+		% [str(ENEMY_IDS[_index]), _index + 1, e.hp, e.max_hp])
+	lines.append("场地  %s" % _arena_path.get_file().get_basename())
 
 	# ---- 模式 / 段 ----
 	if e.mode_name == "chase":
@@ -197,15 +178,12 @@ func _update_info() -> void:
 			% [int(p.global_position.x), int(p.global_position.y), p.elevation, p.dash_count])
 		lines.append("      HP %d/%d  无敌 %.1f" % [p.hp, p.max_hp, p.invuln])
 
-	# ---- 调试开关状态 ----
-	lines.append("速度  x%s   无敌 %s"
-		% [str(SPEEDS[_speed_index]), "开" if _god else "关"])
+	# ---- 全局作弊开关（都在开发者面板里） ----
+	var speed_text: String = SPEED_TEXT.get(Engine.time_scale, "x%.2f" % Engine.time_scale)
+	lines.append("速度  %s   无敌 %s   无限冲 %s"
+		% [speed_text, "开" if DevPanel.god else "关", "开" if DevPanel.infinite_dash else "关"])
 
 	if int(b.state) == 3:   # OVER
 		lines.append("—— 本场结束：R 重开 ——")
 
 	info.text = "\n".join(lines)
-
-
-func _help_hint(id: String) -> void:
-	help.text = "%s　|　1~4 切敌人　Tab 换场地　G 无敌　T 慢放　R 重开　H 收面板" % id
