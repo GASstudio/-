@@ -1,0 +1,47 @@
+name: 功能建议
+description: 新玩法、新内容、体验改进或文档完善
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提出想法！请先说明希望解决什么问题，再给出方案。
+        涉及新角色、新剧情或新素材时，请注意遵守同人创作指引。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题 / 当前哪里不顺手
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议的方案
+      description: 简单描述即可，也可以只给出方向
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的其他方案
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及范围
+      options:
+        - 玩法 / 战斗
+        - 剧情 / 文本
+        - 美术 / 音频
+        - 关卡 / 敌人
+        - 工程 / 工具 / CI
+        - 文档
+        - 其他
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我搜索过已有 Issue，没有发现重复建议
+          required: true
+        - label: 该建议不涉及商业化和官方素材拆包
+          required: true

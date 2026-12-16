@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用与开发文档
+    url: https://github.com/GASstudio/-/blob/main/docs/DEVELOPMENT.md
+    about: 运行方式、战斗调试、数据表与加内容指南
+  - name: 贡献指南
+    url: https://github.com/GASstudio/-/blob/main/CONTRIBUTING.md
+    about: 提交代码或素材前请先阅读
