@@ -1,0 +1,10 @@
+# Godot 4 缓存目录
+.godot/
+
+# 导出产物
+build/
+*.exe
+*.pck
+
+# 截图 / 临时产物（capture_scene 默认往这里写）
+_shots/

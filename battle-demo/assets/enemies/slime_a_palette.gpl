@@ -1,0 +1,11 @@
+GIMP Palette
+Name: inline
+Columns: 8
+#
+ 20  16  15	color00
+ 42  38  48	color01
+110 112 128	color02
+177   0  28	color03
+224  58  58	color04
+255 212   0	color05
+  0   0   0	color06
