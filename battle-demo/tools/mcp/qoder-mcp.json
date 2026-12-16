@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "godot-battle": {
+      "command": "C:\\windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "D:\\work_on_use\\巅峰之作_战斗\\tools\\mcp\\godot-mcp.ps1"
+      ],
+      "timeout": 600000
+    }
+  }
+}

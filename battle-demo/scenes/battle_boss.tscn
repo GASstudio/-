@@ -1,0 +1,60 @@
+[gd_scene format=3 uid="uid://d3hntkqbykw3p"]
+
+[ext_resource type="Script" uid="uid://cwcqnv0q2wmun" path="res://scripts/battle.gd" id="1_battle"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="3_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/ui.tscn" id="4_ui"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_pillar"]
+size = Vector2(30, 70)
+
+[node name="BattleBoss" type="Node2D" unique_id=1225837178]
+script = ExtResource("1_battle")
+
+[node name="Background" type="Polygon2D" parent="." unique_id=293399961]
+color = Color(0.05, 0.05, 0.09, 1)
+polygon = PackedVector2Array(-2048, -2048, 2048, -2048, 2048, 2048, -2048, 2048)
+
+[node name="Cover" type="Node2D" parent="." unique_id=1274400992]
+
+[node name="PillarLeft" type="StaticBody2D" parent="Cover" unique_id=1804040694]
+position = Vector2(150, 180)
+collision_layer = 16
+collision_mask = 0
+
+[node name="Visual" type="Polygon2D" parent="Cover/PillarLeft" unique_id=1458596580]
+color = Color(0.2, 0.18, 0.3, 1)
+polygon = PackedVector2Array(-15, -35, 15, -35, 15, 35, -15, 35)
+
+[node name="Edge" type="Polygon2D" parent="Cover/PillarLeft" unique_id=302060019]
+color = Color(0.45, 0.4, 0.65, 1)
+polygon = PackedVector2Array(-15, -35, 15, -35, 15, -30, -15, -30)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/PillarLeft" unique_id=61472982]
+shape = SubResource("RectangleShape2D_pillar")
+
+[node name="PillarRight" type="StaticBody2D" parent="Cover" unique_id=533700898]
+position = Vector2(490, 180)
+collision_layer = 16
+collision_mask = 0
+
+[node name="Visual" type="Polygon2D" parent="Cover/PillarRight" unique_id=219161183]
+color = Color(0.2, 0.18, 0.3, 1)
+polygon = PackedVector2Array(-15, -35, 15, -35, 15, 35, -15, 35)
+
+[node name="Edge" type="Polygon2D" parent="Cover/PillarRight" unique_id=429285876]
+color = Color(0.45, 0.4, 0.65, 1)
+polygon = PackedVector2Array(-15, -35, 15, -35, 15, -30, -15, -30)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/PillarRight" unique_id=1327120222]
+shape = SubResource("RectangleShape2D_pillar")
+
+[node name="Player" parent="." unique_id=637343245 instance=ExtResource("2_player")]
+position = Vector2(120, 180)
+
+[node name="Enemy" parent="." unique_id=1857341307 instance=ExtResource("3_enemy")]
+position = Vector2(600, 180)
+
+[node name="Bullets" type="Node2D" parent="." unique_id=1404117354]
+
+[node name="UI" parent="." unique_id=997786546 instance=ExtResource("4_ui")]

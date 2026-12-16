@@ -1,0 +1,23 @@
+[gd_scene format=3 uid="uid://dt0j4l42xs53s"]
+
+[ext_resource type="Script" uid="uid://cwcqnv0q2wmun" path="res://scripts/battle.gd" id="1_battle"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="3_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/ui.tscn" id="4_ui"]
+
+[node name="Battle" type="Node2D" unique_id=1295266270]
+script = ExtResource("1_battle")
+
+[node name="Background" type="Polygon2D" parent="." unique_id=376696631]
+color = Color(0.07, 0.08, 0.12, 1)
+polygon = PackedVector2Array(-2048, -2048, 2048, -2048, 2048, 2048, -2048, 2048)
+
+[node name="Player" parent="." unique_id=1909059001 instance=ExtResource("2_player")]
+position = Vector2(120, 180)
+
+[node name="Enemy" parent="." unique_id=887765475 instance=ExtResource("3_enemy")]
+position = Vector2(520, 180)
+
+[node name="Bullets" type="Node2D" parent="." unique_id=1708986280]
+
+[node name="UI" parent="." unique_id=1100114384 instance=ExtResource("4_ui")]
