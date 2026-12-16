@@ -1,0 +1,65 @@
+name: 缺陷报告
+description: 游戏运行报错、表现异常或功能与预期不符
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量提供可复现的信息。注意：这里只处理**本项目**的问题，
+        官方游戏本身的问题请走官方渠道。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述
+      description: 发生了什么？和预期有什么不同？
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 尽量给出从启动到复现的完整步骤
+      placeholder: |
+        1. 按 F5 从探索开始
+        2. 撞到 slime_b
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: scene
+    attributes:
+      label: 出现问题的场景
+      options:
+        - 探索地图 explore
+        - 战斗（普通 / 掩体 / Boss）
+        - 战斗调试场 battle_lab
+        - 结算 result
+        - 开发者面板 / 其他
+        - 不确定
+    validations:
+      required: true
+  - type: input
+    id: godot
+    attributes:
+      label: Godot 版本
+      placeholder: 4.7
+  - type: input
+    id: os
+    attributes:
+      label: 操作系统
+      placeholder: Windows 11 / macOS 14 / Ubuntu 24.04
+  - type: textarea
+    id: logs
+    attributes:
+      label: 报错信息或截图
+      description: 请直接粘贴文字报错；截图请确认不包含隐私或来源不明的素材
+      render: text
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我搜索过已有 Issue，没有发现重复问题
+          required: true
+        - label: 我没有在 Issue 中附带官方拆包素材或官方未公开内容
+          required: true
