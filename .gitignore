@@ -14,3 +14,7 @@ build/
 # 密钥（永远不要提交）
 api_key.txt
 *.key
+
+# 音频源文件（体积大）
+# 平时不提交；确实需要时走 Git LFS：git add -f <文件>
+*.wav
