@@ -8,7 +8,8 @@
 |---|---|---|---|
 | `assets/hero/explore/` | 探索角色像素精灵表、源图、变体与预览 | AI 生成（`draw_image`）后经 `pixelize.py` 压成像素画，再人工调色、拼帧 | GASstudio 原创占位素材，保留所有权利 |
 | `assets/sfx/*.wav` | 音效 | 程序生成的占位音 | GASstudio 原创占位素材，保留所有权利 |
-| `assets/bgm/*.wav`、`assets/songs/*.wav` | 背景音乐 | 程序生成的占位音乐 | GASstudio 原创占位素材，保留所有权利 |
+| `assets/bgm/*.wav` | 背景音乐 | 程序生成的占位音乐 | GASstudio 原创占位素材，保留所有权利 |
+| `assets/songs/*.wav` | 背景音乐（`AheadTheTree`、`button04b` 等） | 项目早期加入的素材（来源待补充） | 权利归原权利人，保留所有权利 |
 | `assets/fonts/cjk_font.tres` | 中文字体配置 | `SystemFont`，使用玩家系统字体，不打包字体文件 | 不适用 |
 | `assets/hero/hero*.png`、`assets/hero/hero_side_sheet*.png` | 战斗角色占位图 | 项目早期占位素材（来源待补充） | GASstudio，保留所有权利 |
 | `assets/player.png`、`assets/enemy.png`、`assets/bullet*.png`、`assets/shadow.png` | 早期占位图 | 项目早期占位素材（来源待补充） | GASstudio，保留所有权利 |
