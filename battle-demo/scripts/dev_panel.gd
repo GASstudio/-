@@ -2,14 +2,16 @@ extends CanvasLayer
 ## ============================================================
 ## 开发者面板（Autoload，名字叫 DevPanel）
 ## ============================================================
-## 唤出：**同时按 G 和 J**（按住一个再按另一个也算）。再按一次收起。
+## 唤出：**同时按 G 和 K**（按住一个再按另一个也算）。再按一次收起。
+## 另：**同时按 G 和 J** 直接进入「测试敌人界面」（scenes/test_enemy_select.tscn），
+## 里面只列 test_* 的测试敌人，选一只回车就能开打。
 ##
 ## 打开时会 **暂停游戏**（get_tree().paused = true）：
 ##   面板自己设成 PROCESS_MODE_ALWAYS，照常响应；
 ##   战斗、选敌界面全部停住 —— 这很重要，
 ##   否则选菜单时按方向键会被 QTE 当成输入吃掉。
 ##
-## 操作：↑↓ 选　←→ 改值　回车 执行　Esc / G+J 收起
+## 操作：↑↓ 选　←→ 改值　回车 执行　Esc / G+K 收起
 ##
 ## 它是全局的：选敌界面、战斗、结算、战斗调试场里都能唤出。
 ##
@@ -25,6 +27,7 @@ extends CanvasLayer
 
 ## 用 preload 而不是 class_name：全局类缓存不刷新时 class_name 会直接找不到
 const BattleEnemyScript := preload("res://scripts/enemy.gd")
+const TEST_SELECT_SCENE := "res://scenes/test_enemy_select.tscn"
 
 ## 敌人列表直接用数据表里的顺序，面板和战斗调试场共用，不各写一遍
 const ENEMY_IDS := BattleEnemyScript.ENEMY_ORDER
@@ -71,9 +74,10 @@ var selected := 0             ## 当前选中的菜单项
 
 var _g_down := false
 var _j_down := false
+var _k_down := false
 ## 防抖：刚开/关完的 300 毫秒内不再响应组合键。
 ## 用**真实毫秒**而不是累加 delta —— delta 会被 Engine.time_scale 缩放，
-## 慢放到 0.25 时防抖就要 4 倍时间才解除，第二次 G+J 会被吞掉。
+## 慢放到 0.25 时防抖就要 4 倍时间才解除，第二次 G+K 会被吞掉。
 var _lock_until := 0
 
 var _root: Control
@@ -167,14 +171,21 @@ func _input(event: InputEvent) -> void:
 			_close()
 
 
-## G 和 J 同时按住就开/关一次
+## G+K 开/关开发者面板；G+J 进入测试敌人界面
 func _track_chord(key: InputEventKey) -> void:
 	if key.keycode == KEY_G:
 		_g_down = key.pressed
-		if key.pressed and _j_down:
-			_toggle()
+		if key.pressed:
+			if _j_down:
+				_open_test_select()
+			elif _k_down:
+				_toggle()
 	elif key.keycode == KEY_J:
 		_j_down = key.pressed
+		if key.pressed and _g_down:
+			_open_test_select()
+	elif key.keycode == KEY_K:
+		_k_down = key.pressed
 		if key.pressed and _g_down:
 			_toggle()
 
@@ -202,6 +213,24 @@ func _close() -> void:
 	is_open = false
 	_root.visible = false
 	get_tree().paused = false
+
+
+## G+J：直接去测试敌人界面。已经在测试敌人界面就不重复切场景。
+func _open_test_select() -> void:
+	var now := Time.get_ticks_msec()
+	if now < _lock_until:
+		return
+	_lock_until = now + 300
+
+	if is_open:
+		_close()
+	if get_tree().paused:
+		get_tree().paused = false
+
+	var current := get_tree().current_scene
+	if current != null and current.scene_file_path == TEST_SELECT_SCENE:
+		return
+	get_tree().call_deferred("change_scene_to_file", TEST_SELECT_SCENE)
 
 
 # ============================================================
@@ -393,7 +422,7 @@ func _build() -> void:
 	var close_hint := Label.new()
 	close_hint.position = Vector2(300, 10)
 	close_hint.size = Vector2(160, 20)
-	close_hint.text = "G+J / Esc 收起"
+	close_hint.text = "G+K / Esc 收起"
 	close_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	close_hint.add_theme_font_size_override("font_size", 11)
 	close_hint.add_theme_color_override("font_color", COL_VALUE)

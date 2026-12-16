@@ -158,6 +158,13 @@ const DEBUG_ENEMY_BY_SCENE := {
 	"TestShow": "test_show",
 	"TestShield": "test_shield",
 	"TestSnipe": "test_snipe",
+	"TestLaser": "test_laser",
+	"TestLightning": "test_lightning",
+	"TestHammer": "test_hammer",
+	"TestPath": "test_path",
+	"TestArena": "test_arena",
+	"TestSwap": "test_swap",
+	"TestKnock": "test_knock",
 }
 
 @onready var player: BattlePlayer = $Player

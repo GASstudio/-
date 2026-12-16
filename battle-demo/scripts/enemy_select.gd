@@ -1,7 +1,10 @@
 extends Control
 ## ============================================================
-## 敌方选择界面（本作入口）
+## 选敌界面（两种用法共用这个脚本）
 ## ============================================================
+##   正常选敌（scenes/enemy_select.tscn）：只列正式敌人
+##   测试敌人（scenes/test_enemy_select.tscn，test_only = true）：只列 test_* 测试敌人
+##
 ## 照着参考图做的：纯黑底、一排方格子、选中的边框变黄、
 ## 里面是白色剪影；下面两个勾选框（ENGLISH / NOOB MODE）。
 ##
@@ -25,9 +28,15 @@ const PITCH := 192.0         ## 两个格子中心距（含间距）
 const PAD := 60.0            ## 第一个格子离屏幕左边的距离
 const ROW_Y := 82.0          ## 格子顶部
 
+## 测试敌人界面的场景路径（从测试敌人开打，结算后也回这里）
+const TEST_SELECT_SCENE := "res://scenes/test_enemy_select.tscn"
+
 # ---- 滚动 ----
 const EDGE_ZONE := 96.0      ## 鼠标进入左右这么多像素就开始滚
 const SCROLL_SPEED := 560.0  ## 每秒滚多少像素
+
+## true = 测试敌人界面：只列 test_* 的测试敌人，不显示 ENGLISH / NOOB MODE
+@export var test_only := false
 
 var selected := 0
 var scroll := 0.0            ## 已经滚了多少（0 = 最左）
@@ -43,11 +52,12 @@ var _name_label: Label
 func _ready() -> void:
 	_enemies = _build_enemy_list()
 
-	# 上次打完停在哪只，回来还停在哪只
+	# 上次打完停在哪只，回来还停在哪只（在当前这份列表里找：正式和测试分开）
 	if Game.last_picked_id != "":
-		var previous := BattleEnemyScript.ENEMY_ORDER.find(Game.last_picked_id)
-		if previous >= 0:
-			selected = previous
+		for i in _enemies.size():
+			if str(_enemies[i]["id"]) == Game.last_picked_id:
+				selected = i
+				break
 
 	_build_slots()
 	_build_hud()
@@ -55,10 +65,12 @@ func _ready() -> void:
 	_refresh()
 
 
-## 把数据表变成界面要用的列表（顺序就是 ENEMY_ORDER）
+## 把数据表变成界面要用的列表（顺序就是 ENEMY_ORDER，按 test_ 前缀过滤）
 func _build_enemy_list() -> Array:
 	var out: Array = []
 	for id in BattleEnemyScript.ENEMY_ORDER:
+		if BattleEnemyScript.is_test_enemy(str(id)) != test_only:
+			continue
 		var data := BattleEnemyScript.get_data(id)
 		out.append({
 			"id": str(id),
@@ -93,7 +105,9 @@ func _process(delta: float) -> void:
 # ============================================================
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_right"):
+	if test_only and event.is_action_pressed("ui_cancel"):
+		_back_to_select()
+	elif event.is_action_pressed("ui_right"):
 		_select(selected + 1)
 	elif event.is_action_pressed("ui_left"):
 		_select(selected - 1)
@@ -119,7 +133,15 @@ func _confirm() -> void:
 		return
 	var enemy: Dictionary = _enemies[selected]
 	Sfx.play("click")
-	Game.start_battle(str(enemy["id"]), str(enemy["field"]))
+	# 从测试敌人界面开打 → 结算后回测试敌人界面；正式选敌 → 回主选敌界面
+	var return_scene := TEST_SELECT_SCENE if test_only else Game.SELECT_SCENE
+	Game.start_battle(str(enemy["id"]), str(enemy["field"]), return_scene)
+
+
+## 测试敌人界面按 Esc / 点"返回"：回主选敌界面
+func _back_to_select() -> void:
+	Sfx.play("click")
+	get_tree().call_deferred("change_scene_to_file", Game.SELECT_SCENE)
 
 
 # ============================================================
@@ -169,6 +191,27 @@ func _build_slots() -> void:
 func _build_hud() -> void:
 	var vw := _view_size().x
 
+	if test_only:
+		var title := Label.new()
+		title.position = Vector2(0.0, 14.0)
+		title.size = Vector2(vw, 28.0)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.text = "测试敌人"
+		title.add_theme_font_size_override("font_size", 20)
+		title.add_theme_color_override("font_color", Color(0.98, 0.86, 0.42))
+		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(title)
+
+		var sub := Label.new()
+		sub.position = Vector2(0.0, 44.0)
+		sub.size = Vector2(vw, 18.0)
+		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub.text = "每只只演示一种新弹幕，选好回车开打"
+		sub.add_theme_font_size_override("font_size", 11)
+		sub.add_theme_color_override("font_color", Color(0.55, 0.6, 0.7))
+		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(sub)
+
 	# 选中的名字（居中，在格子下面）
 	_name_label = Label.new()
 	_name_label.position = Vector2(0.0, ROW_Y + SLOT_SIZE + 14.0)
@@ -179,9 +222,30 @@ func _build_hud() -> void:
 	_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_name_label)
 
-	# 两个勾选框
-	_add_check("ENGLISH", Vector2(238.0, 264.0), 86.0, func(on: bool): english = on)
-	_add_check("NOOB MODE", Vector2(238.0, 294.0), 112.0, func(on: bool): noob_mode = on)
+	if test_only:
+		# 测试界面不放 ENGLISH / NOOB MODE（它们本来也只是占位）；
+		# 留一行说明 + 一个可点的返回按钮，鼠标用户不用记 Esc
+		var tip := Label.new()
+		tip.position = Vector2(0.0, 258.0)
+		tip.size = Vector2(vw, 18.0)
+		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tip.text = "这里只放测试敌人；正式敌人请回主选敌界面"
+		tip.add_theme_font_size_override("font_size", 11)
+		tip.add_theme_color_override("font_color", Color(0.55, 0.6, 0.7))
+		tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(tip)
+
+		var back := Button.new()
+		back.text = "← 返回主选敌界面（Esc）"
+		back.position = Vector2(vw * 0.5 - 92.0, 284.0)
+		back.size = Vector2(184.0, 26.0)
+		back.focus_mode = Control.FOCUS_NONE
+		back.pressed.connect(_back_to_select)
+		add_child(back)
+	else:
+		# 两个勾选框
+		_add_check("ENGLISH", Vector2(238.0, 264.0), 86.0, func(on: bool): english = on)
+		_add_check("NOOB MODE", Vector2(238.0, 294.0), 112.0, func(on: bool): noob_mode = on)
 
 	# 底部操作提示
 	var hint := Label.new()
@@ -189,6 +253,8 @@ func _build_hud() -> void:
 	hint.size = Vector2(vw, 18.0)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.text = "鼠标移到左右两侧滚动　·　点击选择　·　←→ 切换　·　回车开打"
+	if test_only:
+		hint.text = "鼠标移到左右两侧滚动　·　点击选择　·　←→ 切换　·　回车开打　·　Esc 返回"
 	hint.add_theme_font_size_override("font_size", 11)
 	hint.add_theme_color_override("font_color", Color(0.45, 0.45, 0.5))
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -211,4 +277,7 @@ func _refresh() -> void:
 		slot.set_selected(i == selected)
 
 	if not _enemies.is_empty():
-		_name_label.text = str(_enemies[selected]["name"])
+		if test_only:
+			_name_label.text = "%s　·　%s" % [_enemies[selected]["name"], _enemies[selected]["id"]]
+		else:
+			_name_label.text = str(_enemies[selected]["name"])

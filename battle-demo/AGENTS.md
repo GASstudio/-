@@ -48,7 +48,10 @@ Godot 4.7.2 控制台版：`D:\normal\Godot_v4.7.2-stable_win64_console.exe`
 - 数值默认在 `enemy.gd` 的 `DEFAULTS` 和 `battle.gd` 顶部常量里，
   每只敌人可以在自己 `DATA` 里用同名字段覆盖（`bullet_speed` / `bullet_damage` /
   `qte_*` / `base_damage` / `reach_dist` …）。
-- 弹幕动词：`aimed` `fan` `ring` `wall` `rain` `burst` `swap` `knock` `arena`。
+- 弹幕动词：`aimed` `snipe` `fan` `ring` `wall` `rain` `path` `laser` `lightning` `hammer` `burst` `swap` `knock` `arena`。
+- 每新增一种弹幕动词，同时新建一只 `test_<动词>` 测试敌人 + `scenes/arenas/test_<动词>.tscn`，
+  登记进 `ENEMY_FILES` / `ENEMY_ORDER` 和 `battle.gd` 的 `DEBUG_ENEMY_BY_SCENE`。
+  `test_*` 只出现在 **G+J 测试敌人界面**，不混进主选敌界面；`G+K` 是开发者面板。
 
 ## 5. 改完必须自检
 

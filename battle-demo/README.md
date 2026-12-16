@@ -5,6 +5,7 @@
 > **在主游戏解冻之前，所有改动都只在这个工程里做** —— 不碰 `先前版本\1`。
 
 流程：**选敌界面 → 战斗 → 结算 → 回选敌界面**。
+测试：战斗 / 调试场 / 选敌界面按 **G+J** → 测试敌人界面 → 战斗 → 结算 → 回测试敌人界面。
 
 ## 怎么跑
 
@@ -22,6 +23,7 @@
 
 - 选中的格子**边框变黄**，剪影从"实心白块"变成"白线条 + 一块彩色"
 - 五只：3 普通兵 + 1 精英 + 1 BOSS，体型分三档（`normal` / `elite` / `boss`）
+- **只列正式敌人**；`test_*` 开头的测试敌人已经移到 G+J 的「测试敌人界面」，不混在这里
 - 下面两个勾选框 `ENGLISH` / `NOOB MODE`（目前只记状态，没有实际效果）
 
 | 操作 | 效果 |
@@ -59,13 +61,26 @@
 三种子弹：普通（被掩体挡）/ 穿甲（穿掩体）/ 高弹（只有站台上才打得中）。
 高台能免疫贴地弹，但会被高弹打。
 
-## 开发者面板（G + J）
+## 测试敌人界面（G + J）
 
-**同时按 G 和 J**（按住一个再按另一个也行）唤出，再按一次或 Esc 收起。
+**同时按 G 和 J**（按住一个再按另一个也行）进入 `scenes/test_enemy_select.tscn`。
+战斗、调试场、选敌界面里都能直接进；进去后：
+
+- **只列 `test_*` 测试敌人**（每种新弹幕一只，如 `test_laser` / `test_lightning`）
+- 鼠标移到左右边缘滚动，点击选择，**←→ 切换，回车开打**
+- 按 **Esc** 或点「返回主选敌界面」回正式选敌界面
+- 选一只测试敌人开打后，结算按继续会**回到测试敌人界面**，方便连续换着测
+
+主选敌界面不显示测试敌人；测试敌人也不会混进正式敌人的格子列表里。
+测试敌人自己的数据在 `scripts/enemies/test_*.gd`，每个只演示一种新弹幕，场地都无掩体、无高台。
+
+## 开发者面板（G + K）
+
+**同时按 G 和 K**（按住一个再按另一个也行）唤出，再按一次或 Esc 收起。
 全局可用：选敌界面、战斗、结算、调试场里都能开。
 
 ```
-┌─ 开发者面板 ─────────────────── G+J / Esc 收起 ┐
+┌─ 开发者面板 ─────────────────── G+K / Esc 收起 ┐
 │ 场景 EnemySelect  HP —  当前敌人 —              │
 ├────────────────────────────────────────────────┤
 │ ▶ 无敌模式                                    开 │
@@ -81,7 +96,7 @@
 └────────────────────────────────────────────────┘
 ```
 
-**↑↓ 选择　←→ 改值　回车 执行　Esc / G+J 收起**
+**↑↓ 选择　←→ 改值　回车 执行　Esc / G+K 收起**
 
 - **打开时会暂停游戏**（面板自己 `PROCESS_MODE_ALWAYS`）。不暂停的话，
   在菜单里按 ↑↓ 会被战斗的 QTE 当成输入吃掉。
@@ -98,7 +113,8 @@
 | **Tab** | 换场地（battle ↔ battle_cover ↔ battle_boss） |
 | **R** | 重开当前这一场 |
 | **H** | 收起/展开左边面板 |
-| **G + J** | 开发者面板（切敌人、无敌、慢放都在里面） |
+| **G + J** | 测试敌人界面（只列 test_*，选一只回车开打） |
+| **G + K** | 开发者面板（切目标敌人、无敌、慢放都在里面） |
 
 进去时的敌人 = 面板里「战斗目标」选中的那只。左边实时显示：血量、模式、
 当前段/路线、**本段放了几秒**、场上子弹数、QTE 正确顺序、已按到第几拍、**当前结算会打多少伤害**。
@@ -114,15 +130,19 @@
 
 | do | 字段 | 效果 |
 |---|---|---|
-| `aimed` | `pierce` / `high` / `speed` | 瞄准弹（预判你 0.3 秒后的位置） |
+| `aimed` | `pierce` / `high` / `speed` / `flashable` | 瞄准弹（预判你 0.3 秒后的位置） |
 | `snipe` | `speed` `lead` `pierce` / `high` | 锁定弹：开火瞬间瞄准玩家，直线高速，射出后不再追踪 |
 | `fan` | `count` `spread` `pierce_middle` `high_middle` `pierce_all` `high_all` | 扇形 |
 | `ring` | `count` `phase`（度）`pierce`/`high` | 以自己为圆心撒一圈 |
-| `wall` | `count` `spacing` `gap_index` `gap_width` `dir` `pierce`/`high` | 弹幕墙，**留缝**给玩家穿 |
+| `wall` | `count` `spacing` `gap_index` `gap_width` `dir` `pierce`/`high`/`pierce_all`/`high_all` | 弹幕墙，**留缝**给玩家穿；整排可换穿甲/高弹 |
 | `rain` | `count` `dir` | 从盒子上边随机 x 落下 |
+| `path` | `points` `count` `spacing` `speed` `life` `pierce`/`high` | 轨迹：普通弹沿手绘折线飞（走完沿最后方向直飞）；`points` 是世界坐标折线 |
+| `laser` | `count` `arc` `angle` `aim` `telegraph` `beam_life` `spin` `length` `width` `offset_x` `offset_y` `color` `damage` | 激光：**先预警线，再出光束**，可旋转扫射；线段判定，无视掩体和高低差，每道只伤人一次 |
+| `lightning` | `positions` `angle` `length` `count` `width` `telegraph` `life` `damage` | 落雷：每道起点用 `positions`（数字=顶边 x / `[x,y]` / `[x,y,angle]`），整组角度 `angle`、长度 `length`；可斜劈，无视掩体和高台，不走 charge |
+| `hammer` | `shape` `w` `h` `r` `points` `x` `y` `telegraph` `damage` `drop_height` | 重锤：出现锤子占位图 + 地面受击范围；`shape` 可选 `rect` / `circle` / `ellipse` / `polygon`；等待后砸下，范围内判定一次，无视掩体和高台 |
 | `arena` | `w` `h` `time` `x` `y` `reset` | **压场**：收窄弹幕盒（带过渡）或还原 |
 | `burst` | `charge` `count` `spread` … | 蓄力后一次爆发（内部还是扇形） |
-| `swap` | `to` | 瞬移到场地另一侧 |
+| `swap` | —（固定按中线换边，不看 `to`） | 瞬移到场地另一侧 |
 | `knock` | `knock_to` | 把玩家击退 |
 
 **通用蓄力**：任何发弹招式（`aimed` / `fan` / `ring` / `wall` / `rain` / `snipe`）都能加
@@ -130,6 +150,11 @@
 默认蓄力开始时锁定目标（预览线 = 实际弹道），写 `"track": true` 则蓄力期间持续跟踪玩家、
 开火瞬间才定死方向。蓄力弹**默认可以被闪现穿过**（`flashable` 默认 true，写 `false` 关），
 也支持 `shield: true`。写 `"preview": false` 可关预览。详见 docs 第 4 节。
+
+> 激光不走通用 `charge`：它自带 `telegraph`（预警线）字段，写完 `telegraph` 秒后才出束。
+> 落雷同样不走通用 `charge`，自带 `telegraph` 预警。
+> 重锤也不走通用 `charge`，它自带 `telegraph`（等待砸下）。
+> 轨迹也不走通用 `charge`，它是直接生成普通弹。
 
 `gap_index` / `gap_width` 是弹幕墙的灵魂：
 
@@ -198,10 +223,18 @@ ArenaScript.reset()                                # 还原
 | `test_show` | 测试 · 考官 | 五回合小课程：瞄准 → 留缝 → 双层 → 压场 → 组合 | `scenes/arenas/test_show.tscn` |
 | `test_shield` | 测试 · 蓄力护盾 | 蓄力画弹道 + 开火上盾 + 闪现穿弹 / QTE 3 中破盾不伤、4 中破盾+完整伤害 | `scenes/arenas/test_shield.tscn` |
 | `test_snipe` | 测试 · 锁定弹 | 全部蓄力+预览：第 1 回合蓄力期间追踪的锁定弹，第 2 回合扇形→锁定弹（每发蓄力弹都能闪现） | `scenes/arenas/test_snipe.tscn` |
+| `test_laser` | 测试 · 激光 | 单发瞄准线 → 三连扇面 → 四向旋转十字；线段判定和无掩体场地 | `scenes/arenas/test_laser.tscn` |
+| `test_lightning` | 测试 · 闪电 | 固定三道竖雷 → 扇形 → 斜向三连雷 → 四道各自角度；演示 positions / angle / length | `scenes/arenas/test_lightning.tscn` |
+| `test_hammer` | 测试 · 重锤 | 同一段演示圆、椭圆、矩形、菱形多边形；第二段演示三角形和圆形 | `scenes/arenas/test_hammer.tscn` |
+| `test_path` | 测试 · 轨迹 | S 形折线和左右往返折线：普通弹沿手绘折线飞，走完沿最后方向直飞 | `scenes/arenas/test_path.tscn` |
+| `test_arena` | 测试 · 压场 | 收窄弹幕盒 → 环/扇弹幕 → 还原整屏 | `scenes/arenas/test_arena.tscn` |
+| `test_swap` | 测试 · 换边 | 两次跨中线换边，中间夹扇形与瞄准弹 | `scenes/arenas/test_swap.tscn` |
+| `test_knock` | 测试 · 击退 | 默认推开、`knock_to` 固定落点两种击退 | `scenes/arenas/test_knock.tscn` |
 
 - 测试敌人默认 `hp 60`、`mode loop`、`after_player_turn boss_swap`——站着不动也能反复看
   （`test_show` 血 120，够把五课循环听完）
-- 在选敌界面**往右滚**就能看到它们（排在 BOSS 后面）
+- 在战斗 / 调试场 / 选敌界面按 **G+J** 进「测试敌人界面」，里面只列这些测试敌人；
+  选一只回车开打，结算后还会回到这里
 - 也可以直接在编辑器里 F6 跑某个 `arenas/test_*.tscn`（根节点名字已经登记进
   `DEBUG_ENEMY_BY_SCENE`，会自动选对敌人）
 - 调这一招只改对应的 `scripts/enemies/test_*.gd`，不影响正式敌人
@@ -254,8 +287,13 @@ const DATA := {
 选敌界面、战斗、结算、开发者面板、调试场全都通过 `BattleEnemy.get_data(id)` 读数据，
 所以加完就自动出现在界面里。
 
+> **新增弹幕动词时的固定规矩**：同步新建一只 `test_<动词>.gd` 测试敌人 +
+> 对应的 `scenes/arenas/test_<动词>.tscn`，登记进 `ENEMY_FILES` / `ENEMY_ORDER` 和
+> `battle.gd` 的 `DEBUG_ENEMY_BY_SCENE`。`test_` 开头的敌人只会出现在 **G+J 测试敌人界面**，
+> 不会出现在主选敌界面。
+
 > `enemy.gd` 现在只剩"注册表 + 引擎逻辑"，没有数据了。
-> 动作写法（`aimed` / `fan` / `ring` / `wall` / `rain` / `burst` / `snipe` / `swap` / `knock`）
+> 动作写法（`aimed` / `fan` / `ring` / `wall` / `rain` / `snipe` / `path` / `laser` / `lightning` / `hammer` / `burst` / `swap` / `knock` / `arena`）
 > 的说明在 `enemy.gd` 顶部注释里。
 
 ### 每只敌人的数值（弹幕速度 / QTE 节奏 / 伤害）
@@ -270,6 +308,17 @@ const DATA := {
 | `snipe_speed` | 520.0 | 锁定弹（`snipe`）默认速度 |
 | `bullet_damage` | 2 | 每颗子弹打玩家多少血 |
 | `bullet_life` | 4.0 | 子弹存活上限（秒） |
+| `laser_telegraph` | 0.75 | 激光默认预警（秒）；步里 `telegraph` 可覆盖 |
+| `laser_life` | 0.65 | 激光默认出束时间（秒）；步里 `beam_life` 可覆盖 |
+| `laser_width` | 14.0 | 激光默认宽度（px）；步里 `width` 可覆盖 |
+| `laser_length` | 1000.0 | 激光默认长度（px）；步里 `length` 可覆盖 |
+| `lightning_telegraph` | 0.6 | 落雷默认预警（秒）；步里 `telegraph` 可覆盖 |
+| `lightning_life` | 0.18 | 落雷默认电光时长（秒）；步里 `life` 可覆盖 |
+| `lightning_width` | 28.0 | 落雷默认雷柱宽度（px）；步里 `width` 可覆盖 |
+| `lightning_length` | 0.0 | 落雷默认长度（px）；0 = 弹幕盒高度；步里 `length` 可覆盖 |
+| `hammer_telegraph` | 0.9 | 重锤默认等待时间（秒）；步里 `telegraph` 可覆盖 |
+| `hammer_width` | 96.0 | 重锤默认受击框宽度（px）；步里 `w` 可覆盖 |
+| `hammer_height` | 64.0 | 重锤默认受击框高度（px）；步里 `h` 可覆盖 |
 | `script_tail` | 1.2 | 每段最后一个动作后还留几秒（不放到 0 会立刻重放） |
 | `qte_seq_len` | 4 | 这一场 QTE 要按几拍 |
 | `qte_preview_light` | 0.45 | 放光阶段**每一下亮多久** |
@@ -320,7 +369,8 @@ const DATA := {
 | 文件 | 管什么 |
 |---|---|
 | `scenes/enemy_select.tscn` | 入口（一个挂脚本的 Control，界面全代码搭） |
-| `scripts/enemy_select.gd` | 选敌：读数据表、边缘滚动、选中、确认开打 |
+| `scenes/test_enemy_select.tscn` | **测试敌人界面**（同一个脚本，`test_only = true`） |
+| `scripts/enemy_select.gd` | 选敌：读数据表、边缘滚动、选中、确认开打；兼测试敌人界面 |
 | `scripts/enemy_slot.gd` | 一个格子：边框 + 剪影（`draw_*` 画，不依赖贴图） |
 | `scripts/check_box.gd` | 一个勾选框 |
 | `scripts/battle.gd` | 战斗总导演：回合流程、QTE、伤害、站位 |
@@ -328,11 +378,13 @@ const DATA := {
 | `scripts/enemy.gd` | 敌人**注册表**（`ENEMY_FILES` / `ENEMY_ORDER` / `get_data`）+ 弹幕播放器 |
 | `scripts/enemies/*.gd` | **每只敌人一个文件**，只放那一只的 `DATA`（血量/模式/场地/弹幕/路线） |
 | `scripts/bullet.gd` | 一颗子弹（三种子弹共用，出盒即回收） |
+| `scripts/laser.gd` | 一道激光（预警线 → 光束 → 淡出；线段判定、可旋转） |
+| `scripts/hammer.gd` | 一把重锤（占位图悬停 + 矩形受击框 → 砸下；范围判定一次） |
 | `scripts/arena.gd` | **弹幕盒**：全局边界 / 出界回收 / 压场 |
 | `scripts/ui.gd` | 战斗 HUD（左上：血量 + 食物/冲刺数量；右上：敌人血量；四面光带/中央提示） |
 | `scripts/platform.gd` | 高台（站上去免疫贴地弹） |
-| `scripts/result.gd` | 结算界面（显示中文名，回车回选敌） |
-| `scripts/dev_panel.gd` | **开发者面板**（自动加载 `DevPanel`，G+J） |
+| `scripts/result.gd` | 结算界面（显示中文名，回车回开打前的选敌界面） |
+| `scripts/dev_panel.gd` | **开发者面板**（自动加载 `DevPanel`，G+K）+ G+J 进测试敌人界面 |
 | `scripts/screen.gd` | 全屏切换（自动加载 `Screen`，F11 / Alt+Enter） |
 | `scripts/battle_lab.gd` | **战斗调试场**（F6）：切敌人/换场地/实时读数 |
 | `scripts/game.gd` | 全局状态（自动加载）：当前敌、场景流转（血量每场独立，不进 Game） |

@@ -1,6 +1,6 @@
 extends Area2D
 ## ============================================================
-## 一颗子弹：直线飞行、撞到东西就消失
+## 一颗子弹：直线飞行 / 沿手绘折线飞行，撞到东西就消失
 ## ============================================================
 ## 三种子弹（普通 / 穿甲 / 高弹）用的都是**这个脚本**，
 ## 区别全在场景文件的配置里 —— 这就是"碰撞层"的用法：
@@ -14,6 +14,9 @@ extends Area2D
 ## 高度（elevation）只有 0 和 1 两种：
 ##   0 = 贴地飞，会被"台子"（platform）挡住
 ##   1 = 高飞，越过台子，能打到站在台上的人
+##
+## 轨迹弹（path 动作）仍是这个脚本、仍是普通弹，只是额外带了 path_points：
+## 每帧沿折线走到下一段，折线走完后沿最后一段方向继续直飞。
 ## ============================================================
 
 ## 弹幕盒：飞出它就立刻回收（比等 4 秒寿命更省，收尾也干净）
@@ -35,6 +38,10 @@ var flashable := false
 @export var elevation := 0      ## 0 = 贴地，1 = 高飞（必须 @export，场景里才存得住）
 @export var shard_color := Color(1.0, 0.85, 0.3)   ## 破裂时碎片的颜色
 
+## 轨迹弹：沿这串世界坐标折线走；空 = 普通直线弹
+var path_points := PackedVector2Array()
+var _path_index := 0
+
 # ---------------- 内部状态 ----------------
 var _dead := false
 
@@ -48,7 +55,10 @@ func _physics_process(delta: float) -> void:
 	if _dead:
 		return
 
-	position += direction * speed * delta
+	if path_points.size() >= 2:
+		_move_along_path(delta)
+	else:
+		position += direction * speed * delta
 
 	# 飞出弹幕盒 → 立刻回收（不用等寿命兜底）
 	if not ArenaScript.contains_point(global_position):
@@ -58,6 +68,33 @@ func _physics_process(delta: float) -> void:
 	life -= delta
 	if life <= 0.0:
 		queue_free()
+
+
+## 轨迹弹推进：到一段的终点就拐向下一段，走完整条线就沿最后方向直飞。
+func _move_along_path(delta: float) -> void:
+	var remaining := speed * delta
+
+	while remaining > 0.0 and _path_index < path_points.size() - 1:
+		var target := path_points[_path_index + 1]
+		var to := target - global_position
+		var dist := to.length()
+		if dist <= 0.001:
+			_path_index += 1
+			continue
+
+		var step_dir := to / dist
+		direction = step_dir
+
+		if dist <= remaining:
+			global_position = target
+			remaining -= dist
+			_path_index += 1
+		else:
+			global_position += step_dir * remaining
+			remaining = 0.0
+
+	if remaining > 0.0:
+		global_position += direction * remaining
 
 
 func _on_body_entered(body: Node) -> void:

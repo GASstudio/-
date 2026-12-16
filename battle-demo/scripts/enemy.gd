@@ -43,6 +43,12 @@ const BULLET_SCENES := [
 
 ## 弹幕盒：子弹飞出它就回收（也用来算弹雨/横向弹幕的出场位置）
 const ArenaScript := preload("res://scripts/arena.gd")
+## 一道激光（预警线 → 光束 → 淡出）；不用 class_name，避免类缓存没刷新
+const LaserScript := preload("res://scripts/laser.gd")
+## 一道落雷（预警雷柱 → 电光 → 命中同列玩家）；同样不用 class_name
+const LightningScript := preload("res://scripts/lightning.gd")
+## 一把重锤（空中占位图 + 地面矩形预警框 → 砸下）；同样不用 class_name
+const HammerScript := preload("res://scripts/hammer.gd")
 
 # ---------------- 可调参数 ----------------
 # ↓ 这些是**全局默认值**。每只敌人可以在自己的数据文件里用同名字段覆盖：
@@ -56,6 +62,17 @@ const DEFAULTS := {
 	"bullet_life": 4.0,           ## 子弹存活上限（秒）
 	"shield_break_hits": 3,       ## QTE 至少命中几次才能破盾（见 battle.gd）
 	"snipe_speed": 520.0,         ## 锁定弹（snipe）默认速度：很快
+	"laser_telegraph": 0.75,      ## 激光默认预警（秒）
+	"laser_life": 0.65,           ## 激光默认出束时间（秒）
+	"laser_width": 14.0,          ## 激光默认宽度（像素）
+	"laser_length": 1000.0,       ## 激光默认长度（像素）
+	"lightning_telegraph": 0.6,   ## 落雷默认预警（秒）
+	"lightning_life": 0.18,       ## 落雷默认电光时长（秒）
+	"lightning_width": 28.0,      ## 落雷默认雷柱宽度（像素）
+	"lightning_length": 0.0,      ## 落雷默认长度；0 = 弹幕盒高度（随压场变化）
+	"hammer_telegraph": 0.9,      ## 重锤默认预警（秒）
+	"hammer_width": 96.0,         ## 重锤默认受击范围宽（像素）
+	"hammer_height": 64.0,        ## 重锤默认受击范围高（像素）
 }
 
 ## 能带 "charge" 前缀的发弹招式（蓄力完再执行原本的招式）
@@ -82,6 +99,30 @@ const SWAP_KNOCK_DIST := 160.0    ## 击退多远
 #    {"t": 秒, "do": "wall", "count": 9, "spacing": 30,
 #     "gap_index": 4, "gap_width": 1, "dir": [1, 0]}          弹幕墙（留一条缝）
 #    {"t": 秒, "do": "rain", "count": 6, "dir": [0, 1]}        弹雨（顶边随机落下）
+#    {"t": 秒, "do": "path", "points": [[520,180], [400,80], [300,220], [120,160]],
+#     "count": 8, "spacing": 30, "speed": 220}                 轨迹：普通弹沿手绘折线飞
+#                                                              points 是世界坐标折线，走完沿最后方向直飞
+#    {"t": 秒, "do": "laser", "count": 4, "arc": 360, "angle": 90,
+#     "aim": false, "telegraph": 0.75, "beam_life": 0.65, "spin": 0,
+#     "length": 1000, "width": 14, "offset_x": 0, "offset_y": 0,
+#     "color": "#fb7185"}                                    激光：先预警线，再出光束
+#    {"t": 秒, "do": "lightning", "count": 3, "width": 28,
+#     "telegraph": 0.6, "life": 0.18}                          落雷：随机 x 竖雷柱
+#    {"t": 秒, "do": "lightning", "positions": [120, 320, 520],
+#     "angle": 90, "length": 360}                              指定每道起点（数字 = x / 顶边）
+#    {"t": 秒, "do": "lightning", "positions": [[120, 20], [400, 120]],
+#     "angle": 105, "length": 430}                             指定每道起点（[x,y]），统一斜角
+#    {"t": 秒, "do": "lightning", "positions": [[80, 20, 100], [560, 20, 80]]}
+#                                                              每道起点 + [x,y,angle] 单独角度
+#                                                              arc=360 是整圈；aim=true 时朝玩家
+#                                                              spin 是出束后的旋转速度（度/秒）
+#    {"t": 秒, "do": "hammer", "w": 96, "h": 64, "telegraph": 0.9,
+#     "x": 320, "y": 180, "damage": 2}                         重锤：锤子图出现，地面画矩形框，
+#                                                              telegraph 秒后砸下；不写 x/y 就打玩家当前位置
+#    {"t": 秒, "do": "hammer", "shape": "circle", "r": 48}       形状：rect（默认）/ circle /
+#     {"t": 秒, "do": "hammer", "shape": "ellipse", "w": 120, "h": 70}   ellipse / polygon（points 相对中心）
+#     {"t": 秒, "do": "hammer", "shape": "polygon",
+#      "points": [[0,-44],[44,0],[0,44],[-44,0]]}
 #    {"t": 秒, "do": "arena", "w": 480, "h": 240, "time": 1.0} 压场（收窄弹幕盒，可带过渡）
 #    {"t": 秒, "do": "arena", "reset": true}                   还原整屏
 #    {"t": 秒, "do": "swap"}                      跳到场地另一侧（会击退贴脸的玩家）
@@ -117,12 +158,20 @@ const DEFAULT_ENEMY := "slime_a"
 ## 没写 "field" 时，默认在哪张场地打
 const DEFAULT_FIELD := "res://scenes/battle.tscn"
 
-## 列出来的顺序（选敌界面、开发者面板、调试场都按这个来）
-## 前面五只是正式敌人；后面是弹幕测试敌人（前六只一招一只，test_show 是五回合综合课）
+## 测试敌人统一以 test_ 开头：主选敌界面不列它们，G+J 的测试敌人界面只列它们。
+const TEST_PREFIX := "test_"
+
+static func is_test_enemy(enemy_id: String) -> bool:
+	return enemy_id.begins_with(TEST_PREFIX)
+
+
+## 列出来的顺序（开发者面板、调试场按这个来；主选敌界面会过滤掉 test_*）
+## 前面五只是正式敌人；后面是弹幕测试敌人（每只只演示一种新弹幕）
 const ENEMY_ORDER := [
 	"slime_a", "slime_b", "slime_c", "elite", "boss",
 	"test_aimed", "test_fan", "test_ring", "test_wall", "test_rain", "test_burst",
-	"test_show", "test_shield", "test_snipe",
+	"test_show", "test_shield", "test_snipe", "test_laser",
+	"test_lightning", "test_hammer", "test_path", "test_arena", "test_swap", "test_knock",
 ]
 
 ## id → 数据文件。每个文件里只有一个 const DATA，互不干扰。
@@ -146,6 +195,18 @@ const ENEMY_FILES := {
 	"test_shield": preload("res://scripts/enemies/test_shield.gd"),
 	# 示范新弹种：高速锁定弹（直线、射出后不追踪）+ 与其他弹幕混用
 	"test_snipe": preload("res://scripts/enemies/test_snipe.gd"),
+	# 示范新弹种：激光（预警线 → 光束 → 可旋转）+ 竖排 / 整圈 / 扫射
+	"test_laser": preload("res://scripts/enemies/test_laser.gd"),
+	# 示范落雷：随机 x 雷柱（预警后命中同列；无视掩体/高台）
+	"test_lightning": preload("res://scripts/enemies/test_lightning.gd"),
+	# 示范重锤：锤子图 + 地面矩形预警框，等待后砸下；可固定落点或打玩家当前位置
+	"test_hammer": preload("res://scripts/enemies/test_hammer.gd"),
+	# 示范轨迹：普通弹沿手绘折线飞行（走完沿最后方向直飞）
+	"test_path": preload("res://scripts/enemies/test_path.gd"),
+	# 机制类动作的专属测试敌人
+	"test_arena": preload("res://scripts/enemies/test_arena.gd"),
+	"test_swap": preload("res://scripts/enemies/test_swap.gd"),
+	"test_knock": preload("res://scripts/enemies/test_knock.gd"),
 }
 
 
@@ -338,13 +399,26 @@ func _calc_end(script_data: Array) -> float:
 	if script_data.is_empty():
 		return _t("script_tail")
 
-	var last: Dictionary = script_data[script_data.size() - 1]
-	var end_time := float(last["t"])
-	var verb := str(last.get("do", ""))
-	if last.has("charge"):
-		end_time += float(last["charge"])
-	elif verb == "burst":
-		end_time += 0.8          # burst 不写 charge 时默认 0.8
+	# 遍历每一步取最晚结束时刻：蓄力 / 激光 / 落雷 / 重锤在中间时也要把时间算进去
+	var end_time := 0.0
+	for raw in script_data:
+		var step: Dictionary = raw
+		var step_end := float(step.get("t", 0.0))
+		var verb := str(step.get("do", ""))
+		if verb == "laser":
+			var cfg := _laser_config(step)
+			step_end += float(cfg.telegraph) + float(cfg.beam_life)
+		elif verb == "lightning":
+			step_end += float(step.get("telegraph", _t("lightning_telegraph"))) \
+				+ float(step.get("life", _t("lightning_life")))
+		elif verb == "hammer":
+			var hammer_cfg := _hammer_config(step)
+			step_end += float(hammer_cfg.telegraph) + float(HammerScript.SLAM_TIME)
+		elif verb == "burst":
+			step_end += float(step.get("charge", 0.8))
+		elif step.has("charge") and FIRING_VERBS.has(verb):
+			step_end += float(step["charge"])
+		end_time = maxf(end_time, step_end)
 	return end_time + _t("script_tail")
 
 
@@ -458,7 +532,7 @@ func _execute_charge(step: Dictionary) -> void:
 				int(step.get("count", 8)),
 				float(step.get("spacing", 28.0)),
 				_step_speed(step),
-				_kind_from(step),
+				_wall_kind_from(step),
 				int(step.get("gap_index", -1)),
 				int(step.get("gap_width", 1)),
 				_lock_dir if _lock_dir != Vector2.ZERO else _dir_to_player(),
@@ -543,7 +617,7 @@ func _play_step(step: Dictionary) -> void:
 				int(step.get("count", 8)),
 				float(step.get("spacing", 28.0)),
 				_step_speed(step),
-				_kind_from(step),
+				_wall_kind_from(step),
 				int(step.get("gap_index", -1)),
 				int(step.get("gap_width", 1)),
 				_dir_from(step, _dir_to_player()),
@@ -557,6 +631,14 @@ func _play_step(step: Dictionary) -> void:
 				_dir_from(step, Vector2.DOWN),
 				bool(step.get("flashable", false))
 			)
+		"path":
+			_fire_path(step)
+		"laser":
+			_fire_laser(step)
+		"lightning":
+			_fire_lightning(step)
+		"hammer":
+			_fire_hammer(step)
 		"arena":
 			_do_arena(step)
 		"swap":
@@ -734,7 +816,7 @@ func _build_preview(step: Dictionary, verb: String) -> void:
 				if gap_index >= 0 and i >= gap_index and i < gap_index + maxi(gap_width, 1):
 					continue
 				var offset_w := side * (float(i) - float(count_w - 1) * 0.5) * spacing
-				_add_preview_line(offset_w, _lock_dir, _kind_from(step))
+				_add_preview_line(offset_w, _lock_dir, _wall_kind_from(step))
 		"rain":
 			var rain_dir := _dir_from(step, Vector2.DOWN)
 			var b := ArenaScript.bounds
@@ -946,6 +1028,196 @@ func _fire_rain(count: int, speed: float = -1.0, kind: BulletKind = BulletKind.N
 		_spawn_from(Vector2(float(x), y), dir, spd, kind, flashable)
 
 
+## 轨迹：把 count 颗普通弹沿 points 折线排好，之后让它们沿折线飞。
+## points 是世界坐标折线（至少 2 个点）；子弹走完整条折线后沿最后一段方向直飞。
+## 仍是普通弹（默认会被掩体挡；可写 pierce / high / flashable / life 覆盖）。
+func _fire_path(step: Dictionary) -> void:
+	if bullet_container == null:
+		return
+
+	var pts := _polyline_points(step)
+	if pts.size() < 2:
+		return
+
+	var total := 0.0
+	var cum := PackedFloat32Array([0.0])
+	for i in range(1, pts.size()):
+		total += pts[i].distance_to(pts[i - 1])
+		cum.append(total)
+	if total < 1.0:
+		return
+
+	var count := clampi(int(step.get("count", 8)), 1, 48)
+	var spacing := maxf(float(step.get("spacing", 30.0)), 1.0)
+	var gap := spacing
+	if count > 1:
+		gap = minf(spacing, total / float(count - 1))
+
+	var spd := _step_speed(step)
+	var kind := _kind_from(step)
+	var flashable := bool(step.get("flashable", false))
+	var life := float(step.get("life", 10.0))
+
+	for i in count:
+		var u := gap * float(i)
+		var seg := 0
+		while seg < pts.size() - 2 and cum[seg + 1] < u:
+			seg += 1
+		var seg_len := cum[seg + 1] - cum[seg]
+		var t := 0.0 if seg_len <= 0.0 else (u - cum[seg]) / seg_len
+		var pos := pts[seg].lerp(pts[seg + 1], t)
+		var dir := (pts[seg + 1] - pts[seg]).normalized()
+
+		var bullet: Node2D = BULLET_SCENES[kind].instantiate()
+		bullet_container.add_child(bullet)
+		bullet.global_position = pos
+		bullet.set("direction", dir)
+		bullet.set("speed", spd)
+		bullet.set("elevation", 1 if kind == BulletKind.HIGH else 0)
+		bullet.set("damage", int(_t("bullet_damage")))
+		bullet.set("life", life)
+		bullet.set("flashable", flashable)
+		bullet.set("path_points", pts)
+		bullet.set("_path_index", seg)
+
+
+## 激光：一次发射 count 道光束，arc 内均匀张开（360 = 整圈）。
+## 每道光束自己走「预警 → 出束（可旋转）→ 淡出」，互不依赖。
+## aim=true 时基准角朝玩家（在开火这一瞬间取）；否则用 angle（度）。
+## 规则与辅助工具的 laser 发射器一致；激光自带 telegraph，不参与通用 charge。
+func _fire_laser(step: Dictionary) -> void:
+	if bullet_container == null:
+		return
+
+	var cfg := _laser_config(step)
+	var origin := global_position + Vector2(float(cfg.offset_x), float(cfg.offset_y))
+	var base_angle := deg_to_rad(float(cfg.angle))
+
+	if bool(cfg.aim):
+		var target := _player()
+		if target != null:
+			base_angle = (target.global_position - origin).angle()
+
+	var count := int(cfg.count)
+	var arc := float(cfg.arc)
+	var full := arc >= 360.0 - 0.001
+	var start_angle := base_angle
+	var step_angle := 0.0
+	if count > 1:
+		if full:
+			step_angle = TAU / float(count)
+		else:
+			start_angle = base_angle - deg_to_rad(arc) * 0.5
+			step_angle = deg_to_rad(arc) / float(count - 1)
+
+	for i in count:
+		var laser: Node2D = LaserScript.new()
+		laser.set("angle_deg", rad_to_deg(start_angle + step_angle * float(i)))
+		laser.set("telegraph", float(cfg.telegraph))
+		laser.set("beam_life", float(cfg.beam_life))
+		laser.set("spin", float(cfg.spin))
+		laser.set("length", float(cfg.length))
+		laser.set("width", float(cfg.width))
+		laser.set("damage", int(cfg.damage))
+		laser.set("color", cfg.color)
+		bullet_container.add_child(laser)
+		laser.global_position = origin
+
+
+## 落雷：每道先预警 telegraph 秒，然后对雷柱线段附近的玩家造成一次伤害
+## （无视掩体/高台）。角度用 angle（0=右 / 90=下），长度用 length（默认弹幕盒高度）。
+## positions 写了就按列表逐道生成（count 不生效），没写才随机 x 生成 count 道。
+## 不是"发弹"动词：不吃 charge / shield / flashable；闪电自带预警，不参与通用 charge。
+func _fire_lightning(step: Dictionary) -> void:
+	if bullet_container == null:
+		return
+
+	var b := ArenaScript.bounds
+	var count := clampi(int(step.get("count", 3)), 1, 16)
+	var width := maxf(float(step.get("width", _t("lightning_width"))), 4.0)
+	var telegraph := maxf(float(step.get("telegraph", _t("lightning_telegraph"))), 0.0)
+	var life := maxf(float(step.get("life", _t("lightning_life"))), 0.05)
+	var dmg := int(step.get("damage", _t("bullet_damage")))
+	var base_angle := float(step.get("angle", 90.0))
+	var length := float(step.get("length", _t("lightning_length")))
+	if length <= 0.0:
+		length = b.size.y
+
+	for info in _lightning_starts(step, count, b, width, base_angle):
+		var bolt: Node2D = LightningScript.new()
+		bolt.call("setup", info["pos"], float(info["angle"]), length, width, telegraph, life, dmg)
+		bullet_container.add_child(bolt)
+
+
+## 解析每道雷的起点和角度：
+##   positions 写了 → 一道一项，count 不再生效；每项可以是
+##      数字 x（起点在弹幕盒顶边）、[x, y]（起点，角度用 step 的 angle）、
+##      [x, y, angle]（这一道单独角度）、Vector2。
+##   positions 没写/空 → 沿用旧行为：在顶边随机 x 生成 count 道竖柱。
+func _lightning_starts(step: Dictionary, count: int, b: Rect2, width: float,
+		base_angle: float) -> Array:
+	var out: Array = []
+	var raw: Variant = step.get("positions", null)
+
+	if raw is Array and not (raw as Array).is_empty():
+		for entry in raw:
+			var start := Vector2.ZERO
+			var ang := base_angle
+			if entry is Array:
+				var arr: Array = entry
+				if arr.size() < 2:
+					continue
+				start = Vector2(float(arr[0]), float(arr[1]))
+				if arr.size() >= 3:
+					ang = float(arr[2])
+			elif entry is Vector2:
+				start = entry
+			elif typeof(entry) == TYPE_INT or typeof(entry) == TYPE_FLOAT:
+				start = Vector2(float(entry), b.position.y)
+			else:
+				continue
+			out.append({"pos": start, "angle": ang})
+		return out
+
+	var min_x := b.position.x + width * 0.5
+	var max_x := maxf(min_x, b.end.x - width * 0.5)
+	for i in count:
+		out.append({
+			"pos": Vector2(randf_range(min_x, max_x), b.position.y),
+			"angle": base_angle,
+		})
+	return out
+
+
+## 重锤：在目标地面区域生成一把锤子（占位图悬在上方 + 矩形受击框）。
+## 不写 x/y → 打玩家当前位置；写了 x/y → 固定落点（都是区域中心，世界坐标）。
+## 锤子自带 telegraph 预警，不参与通用 charge；命中判定只看玩家中心是否在框里。
+func _fire_hammer(step: Dictionary) -> void:
+	if bullet_container == null:
+		return
+
+	var cfg := _hammer_config(step)
+	var center := Vector2(float(cfg.x), float(cfg.y))
+	if not bool(cfg.has_pos):
+		var target := _player()
+		if target == null:
+			return
+		center = target.global_position
+	center = ArenaScript.clamp_point(center)
+
+	var hammer: Node2D = HammerScript.new()
+	hammer.set("w", float(cfg.w))
+	hammer.set("h", float(cfg.h))
+	hammer.set("shape", str(cfg.shape))
+	hammer.set("radius", float(cfg.r))
+	hammer.set("polygon", cfg.polygon)
+	hammer.set("telegraph", float(cfg.telegraph))
+	hammer.set("damage", int(cfg.damage))
+	hammer.set("drop_height", float(cfg.drop_height))
+	bullet_container.add_child(hammer)
+	hammer.global_position = center
+
+
 # ============================================================
 #  压场：改弹幕盒
 # ============================================================
@@ -1027,6 +1299,15 @@ func _kind_from(step: Dictionary) -> BulletKind:
 	return BulletKind.NORMAL
 
 
+## 弹幕墙专用弹型：pierce/high 单写或 pierce_all/high_all 整排都支持
+func _wall_kind_from(step: Dictionary) -> BulletKind:
+	if bool(step.get("high_all", false)):
+		return BulletKind.HIGH
+	if bool(step.get("pierce_all", false)):
+		return BulletKind.PIERCE
+	return _kind_from(step)
+
+
 ## 方向：写 "dir": [x, y] 就用它，否则用 fallback
 func _dir_from(step: Dictionary, fallback: Vector2) -> Vector2:
 	var d: Variant = step.get("dir", null)
@@ -1040,11 +1321,101 @@ func _dir_from(step: Dictionary, fallback: Vector2) -> Vector2:
 	return fallback
 
 
+## 把 path 的 points 解析成世界坐标折线；相邻重复点直接去掉，避免零长度线段
+func _polyline_points(step: Dictionary) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var raw: Variant = step.get("points", [])
+	if not (raw is Array):
+		return out
+	for p in raw:
+		var pt := Vector2.ZERO
+		if p is Array and (p as Array).size() >= 2:
+			pt = Vector2(float(p[0]), float(p[1]))
+		elif p is Vector2:
+			pt = p
+		else:
+			continue
+		if out.is_empty() or out[out.size() - 1].distance_to(pt) > 0.001:
+			out.append(pt)
+	return out
+
+
 func _dir_to_player() -> Vector2:
 	var p := _player()
 	if p == null:
 		return Vector2.LEFT
 	return (p.global_position - global_position).normalized()
+
+
+## 解析激光参数：剧本字段 > 这只敌人的覆盖 > 全局默认。
+## 同时容忍工坊 JSON 的驼峰写法（beamLife / offsetX / offsetY）。
+func _laser_config(step: Dictionary) -> Dictionary:
+	return {
+		"count": clampi(int(step.get("count", 4)), 1, 64),
+		"arc": clampf(float(step.get("arc", 360.0)), 0.0, 360.0),
+		"angle": float(step.get("angle", 90.0)),
+		"aim": bool(step.get("aim", false)),
+		"telegraph": maxf(float(step.get("telegraph", _t("laser_telegraph"))), 0.0),
+		"beam_life": maxf(float(step.get("beam_life",
+			step.get("beamLife", _t("laser_life")))), 0.05),
+		"spin": float(step.get("spin", 0.0)),
+		"length": maxf(float(step.get("length", _t("laser_length"))), 1.0),
+		"width": maxf(float(step.get("width", _t("laser_width"))), 2.0),
+		"damage": int(step.get("damage", _t("bullet_damage"))),
+		"offset_x": float(step.get("offset_x", step.get("offsetX", 0.0))),
+		"offset_y": float(step.get("offset_y", step.get("offsetY", 0.0))),
+		"color": _laser_color(step),
+	}
+
+
+## 激光颜色：接受 Color 或 "#rrggbb" 字符串，非法就回退工坊默认粉红
+func _laser_color(step: Dictionary) -> Color:
+	var fallback := Color(0.984, 0.443, 0.522)
+	var raw: Variant = step.get("color", null)
+	if raw is Color:
+		return raw
+	if raw is String:
+		return Color.from_string(raw, fallback)
+	return fallback
+
+
+## 解析重锤参数：x/y（区域中心）要么都写 = 固定落点，要么都不写 = 打玩家当前位置。
+## 受击范围形状：rect（默认，w×h）/ circle（r，不写 r 时 = min(w,h)/2）/
+## ellipse（w、h 是外接矩形宽高）/ polygon（points 是相对中心的 [x,y] 列表）。
+## 多边形不够 3 个点或形状名不认识时退回矩形，避免判定失效。
+func _hammer_config(step: Dictionary) -> Dictionary:
+	var shape := str(step.get("shape", "rect")).to_lower()
+	var w := maxf(float(step.get("w", _t("hammer_width"))), 8.0)
+	var h := maxf(float(step.get("h", _t("hammer_height"))), 8.0)
+	var r := maxf(float(step.get("r", minf(w, h) * 0.5)), 1.0)
+	var polygon := PackedVector2Array()
+
+	if shape == "polygon":
+		var raw: Variant = step.get("points", [])
+		if raw is Array:
+			for p in raw:
+				if p is Array and (p as Array).size() >= 2:
+					polygon.append(Vector2(float(p[0]), float(p[1])))
+				elif p is Vector2:
+					polygon.append(p)
+		if polygon.size() < 3:
+			shape = "rect"
+	elif shape != "circle" and shape != "ellipse":
+		shape = "rect"
+
+	return {
+		"has_pos": step.has("x") and step.has("y"),
+		"x": float(step.get("x", 0.0)),
+		"y": float(step.get("y", 0.0)),
+		"w": w,
+		"h": h,
+		"shape": shape,
+		"r": r,
+		"polygon": polygon,
+		"telegraph": maxf(float(step.get("telegraph", _t("hammer_telegraph"))), 0.0),
+		"damage": int(step.get("damage", _t("bullet_damage"))),
+		"drop_height": maxf(float(step.get("drop_height", 64.0)), 0.0),
+	}
 
 
 func _do_swap(step: Dictionary = {}) -> void:

@@ -16,9 +16,14 @@ const MAX_HP := 20
 
 ## 结算界面按确认后回到哪
 const SELECT_SCENE := "res://scenes/enemy_select.tscn"
+## 测试敌人界面的场景路径
+const TEST_SELECT_SCENE := "res://scenes/test_enemy_select.tscn"
 
 var current_enemy_id := ""
 var last_picked_id := ""
+## 这一场打完之后结算界面按"继续"要去哪：
+## 正式选敌开打 → 主选敌界面；测试敌人界面开打 → 测试敌人界面
+var battle_return_scene := SELECT_SCENE
 
 # 战斗结束到"结算界面"之间要带过去的东西（只给结果页展示用）
 var pending_won := false
@@ -30,9 +35,11 @@ var pending_hp := 0
 # ============================================================
 
 ## 从选敌界面进入战斗
-func start_battle(enemy_id: String, scene_path: String = "res://scenes/battle.tscn") -> void:
+func start_battle(enemy_id: String, scene_path: String = "res://scenes/battle.tscn",
+		return_scene: String = SELECT_SCENE) -> void:
 	current_enemy_id = enemy_id
 	last_picked_id = enemy_id
+	battle_return_scene = return_scene
 	get_tree().call_deferred("change_scene_to_file", scene_path)
 
 
@@ -47,4 +54,4 @@ func go_to_result(won: bool, hp: int) -> void:
 ## 血量不跨场共享 —— 每场开打都是满血，这里不需要把血量带回去。
 func finish_battle() -> void:
 	current_enemy_id = ""
-	get_tree().call_deferred("change_scene_to_file", SELECT_SCENE)
+	get_tree().call_deferred("change_scene_to_file", battle_return_scene)
