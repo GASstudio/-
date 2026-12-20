@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>弹幕工坊 · Danmaku Studio</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">弾</span>
+      <div class="brand-text"><strong>弹幕工坊</strong><span>DANMAKU STUDIO</span></div>
+    </div>
+    <nav class="encounters" id="encounterTabs" aria-label="敌人列表"></nav>
+    <div class="top-actions">
+      <button class="btn ghost" id="btnScript" title="把当前敌人导出成 巅峰之作_战斗 的 scripts/enemies/&lt;id&gt;.gd">剧本</button>
+      <button class="btn ghost" id="btnImportGd" title="选择一个或多个 scripts/enemies/*.gd 读进工坊">导入 .gd</button>
+      <button class="btn ghost" id="btnExport" title="下载整份工坊备份（Ctrl+S）">导出工程</button>
+      <button class="btn ghost" id="btnImport" title="导入工坊备份 JSON">导入工程</button>
+      <button class="btn ghost" id="btnRestore" title="恢复到 巅峰之作_战斗 当前 5 只正式敌人的快照">恢复样张</button>
+      <button class="btn ghost" id="btnRestoreBak" title="把上一次整份替换（恢复样张 / 导入）之前的自动备份拿回来" hidden>恢复备份</button>
+      <button class="btn icon" id="btnHelp" title="快捷键与导出格式">?</button>
+      <input type="file" id="fileInput" accept=".json,application/json" hidden>
+      <input type="file" id="gdInput" accept=".gd,text/plain" multiple hidden>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="panel panel-left">
+      <div class="panel-title">
+        <span>回合编排</span>
+        <span class="panel-actions">
+          <button class="btn tiny" id="btnPatSelectAll" title="勾选 / 取消勾选当前敌人的全部弹幕段">全选</button>
+          <button class="btn tiny danger" id="btnBulkDelete" title="删除勾选的弹幕段（至少保留一段）" disabled>删除勾选</button>
+          <button class="btn tiny" id="btnAddPattern">＋ 新建</button>
+        </span>
+      </div>
+      <div class="pattern-list" id="patternList"></div>
+      <div class="encounter-card" id="encounterCard"></div>
+    </aside>
+
+    <section class="stage-col">
+      <div class="stage-tools">
+        <button class="tool-btn on" data-tool="move">✥ 拖动敌人</button>
+        <button class="tool-btn" data-tool="draw">✎ 画轨迹</button>
+        <span class="tool-hint" id="toolHint">拖动敌人改位置 · 选中轨迹可拖白点</span>
+        <button class="btn ghost tiny" id="btnBossCenter" title="敌人回到顶部中央">居中</button>
+      </div>
+      <div class="stage-shell">
+        <div class="stage" id="stage">
+          <canvas id="stageCanvas"></canvas>
+          <div class="stage-top">
+            <div class="stage-crumb" id="stageCrumb"></div>
+            <div class="stage-stats" id="stageStats"></div>
+          </div>
+          <div class="stage-bottom">
+            <div class="hearts" id="stageHearts" aria-label="生命值"></div>
+<div class="stage-hint" id="stageHint">WASD 移动 · Shift 冲刺 · 空格 暂停</div>
+          </div>
+          <div class="stage-paused" id="stagePaused">已暂停</div>
+        </div>
+      </div>
+
+      <div class="transport">
+        <button class="btn play" id="btnPlay"><span id="playIcon">▶</span><span id="playText">播放</span></button>
+        <button class="btn" id="btnReset" title="重来（R）">↺ 重来</button>
+        <div class="seg" id="speedSeg" aria-label="播放速度">
+          <button data-speed="0.25">0.25×</button>
+          <button data-speed="0.5">0.5×</button>
+          <button data-speed="1" class="on">1×</button>
+        </div>
+        <div class="switch-group">
+          <label class="switch"><input type="checkbox" id="chkLoop" checked><span>循环</span></label>
+          <label class="switch"><input type="checkbox" id="chkGod"><span>无敌</span></label>
+          <label class="switch"><input type="checkbox" id="chkHitbox" checked><span>判定点</span></label>
+      <label class="switch"><input type="checkbox" id="chkSequence"><span>连播本敌人</span></label>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn ghost" id="btnClear" title="清空当前子弹（C）">清弹</button>
+      </div>
+    </section>
+
+    <aside class="panel panel-right">
+      <div class="panel-title">
+        <span>检视器</span>
+        <span class="badge" id="dirtyBadge">已保存</span>
+      </div>
+      <div class="inspector" id="inspector"></div>
+    </aside>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<div class="modal" id="helpModal" hidden>
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-head">
+      <h2 id="helpTitle">弹幕工坊 · 使用说明</h2>
+      <button class="btn icon" data-close>✕</button>
+    </div>
+    <div class="modal-body">
+      <h3>怎么用</h3>
+      <ol>
+        <li>左上角选敌人，左栏选一段弹幕，中间立刻开打。</li>
+        <li>左栏每段前面的勾选框可以多选；点「全选」后再点「删除勾选」可批量删除弹幕段（至少保留一段）。</li>
+        <li>段名默认按顺序自动编号（第 1 段、第 2 段……），增删或复制段之后自动跟着段号走。<b>双击</b>段名可以手动改名：回车或点别处保存，Esc 取消。手动改过的段名永远不会被自动编号覆盖（复制的副本同样保留手动名）；把段名清空再回车，就交回自动编号。</li>
+        <li>回合编排：左栏按回合分组，显示成「回合1（弹幕段1，弹幕段2）」。拖动每段左边的 <b>⋮⋮</b> 手柄可以把它挪到别的回合或调整先后；点行内 ↑ / ↓ 在这个回合里上下挪（右栏「弹幕信息」里的上移 / 下移也一样）；回合标题上的 ↑ / ↓ / ✕ 调整或删除整个回合；「＋ 新回合」加一个空回合，再把弹幕段拖进去。同一段弹幕可以出现在好几个回合里；没被任何回合用到的段列在「未编排」下面（不会被放到）。导出为 <code>rounds</code>。每个回合组标题下面还有：<b>「只用一次」</b>开关（回合级 <code>round_once</code>，本场这个回合组只被选中一次）和<b>模式</b>下拉（每回合用 chase 追猎 / loop 循环 / 沿用整体模式，对应 <code>round_modes</code>）。</li>
+        <li>发射器批量修改：在右栏「发射器」里勾选多个，点列表下方的「批量编辑」，在弹窗里勾选要修改的字段并填写值；也支持批量启用/停用、改颜色和批量删除。</li>
+        <li>发射器复制 / 粘贴：列表下方的「复制」把勾选的（没勾就是当前选中的那个）放进剪贴板，切到另一段弹幕点「粘贴」即可搬过去。</li>
+        <li>换发射器类型时，时间 / 数量 / 速度 / 颜色这些新类型也支持的字段会保留，其余按新类型重置。</li>
+        <li>右侧点一个发射器，拖参数条即时看变化：起始 / 持续 / 间隔决定“什么时候打”，数量 / 角度 / 张角决定“打几发、往哪打”，速度 / 加速度 / 追踪决定“怎么飞”。</li>
+        <li>按 <kbd>空格</kbd> 暂停，<kbd>WASD</kbd> 自己躲一遍。躲不过就调小数量、拉大间隔、减速度，或者加“每发旋转”让缺口自己转出来。</li>
+        <li>勾选「连播本敌人」会按回合表轮流连播：每个回合组里的段从前往后放一遍后换下一个回合组；段级「一次性」放过就不再出现，回合级「只用一次」的回合组被选中一次后，本场后续轮换会跳过它。</li>
+        <li>点「导入 .gd」可以把 <code>巅峰之作_战斗/scripts/enemies/</code> 里的敌人文件读进来；点「剧本」导出回去。</li>
+      </ol>
+      <h3>快捷键</h3>
+      <div class="keys">
+        <div><kbd>WASD</kbd><kbd>方向键</kbd><span>移动</span></div>
+<div><kbd>Shift</kbd><span>冲刺（和游戏一样：0.16 秒高速，冷却 0.35 秒）</span></div>
+        <div><kbd>空格</kbd><span>播放 / 暂停</span></div>
+        <div><kbd>R</kbd><span>重来当前弹幕</span></div>
+        <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><span>0.25× / 0.5× / 1×</span></div>
+        <div><kbd>H</kbd><span>判定点开关</span></div>
+        <div><kbd>G</kbd><span>无敌开关</span></div>
+        <div><kbd>L</kbd><span>循环开关</span></div>
+        <div><kbd>C</kbd><span>清空子弹</span></div>
+        <div><kbd>Ctrl</kbd>+<kbd>Z</kbd><span>撤销 / 重做（Shift+Z）</span></div>
+        <div><kbd>Ctrl</kbd>+<kbd>S</kbd><span>导出工程 JSON</span></div>
+        <div><kbd>Esc</kbd><span>取消画线 / 关闭弹窗</span></div>
+      </div>
+      <h3>敌人位置与画轨迹</h3>
+      <ul class="type-list">
+        <li><b>改敌人位置</b>：直接拖画面上的敌人，或改右栏「敌人位置」的 X / Y；每个弹幕可以有自己的站位。</li>
+        <li><b>画轨迹</b>：点「✎ 画轨迹」画一条线，松手生成轨迹弹。轨迹是手划折线生成的<b>普通弹</b>，子弹沿折线前进，导出为 <code>path</code> 动作（points 会从工坊坐标转成目标 640×360 的世界坐标）。</li>
+        <li><b>改角度</b>：选中环形 / 扇形 / 激光后，拖敌人外面那个角度手柄，比在右栏拉滑条快。</li>
+      </ul>
+      <h3>一次性弹幕、玩家出生点与敌人位置</h3>
+      <ul class="type-list">
+        <li><b>段级「一次性」</b>：右栏「弹幕信息」勾上「一次性」后，这一段在这场战斗里只放一次 —— 放完就不再出现在回合里，没冲到也不会重来；预览里同样不循环。导出为段落里的 <code>"once": true</code>。</li>
+        <li><b>回合级「只用一次」</b>：左栏每个回合组标题下面勾「只用一次」后，整个回合组在本场战斗只被选中一次，之后回合轮换会跳过它；它和段级「一次性」是两回事，可以同时用。导出为敌人顶层 <code>"round_once": "false,true,false"</code>（逗号分隔、下标对应 <code>rounds</code>；不是写进 rounds，也不是写到 module）。没写该字段的旧敌人导出保持原样；导入字符串 / 数组都认，<code>true / 1 / yes / on</code> 算真。</li>
+        <li><b>每回合模式</b>：左栏每个回合组标题下面的「模式」下拉可选「沿用 / chase 追猎 / loop 循环」，导出为敌人顶层 <code>"round_modes": "chase,loop,chase"</code>（逗号分隔、下标对应 <code>rounds</code>；空项 = 沿用整体 <code>mode</code>）。没有覆盖的旧敌人导出不写该字段；导入字符串 / 数组都认。</li>
+        <li><b>玩家出生点（可选）</b>：右栏「弹幕信息 → 玩家出生点」勾上「写入剧本」才生效；默认关闭。开启后预览里玩家从指定 X/Y 开始（重来 / 死亡复活也回这里），画布出现青色「出生」标记，可直接拖动；左栏该段显示「出生点 x,y」。导出时只有开启的段写 <code>"player_spawn": Vector2(x, y)</code>，关闭不写，玩家站位按游戏自己的规则。X/Y 夹在玩家可活动范围，关闭后坐标仍保留。</li>
+        <li><b>导入 .gd</b>：段落里有 <code>player_spawn</code>（Vector2 / 数组）会自动打开该段的玩家出生点开关并保留位置，二次导出稳定；没有该字段则保持关闭。</li>
+        <li><b>敌人位置</b>：右栏「敌人位置」始终导出为段落里的 <code>"pos": Vector2(x, y)</code>（640×360 世界坐标，画布上可直接拖敌人），与玩家出生点开关无关。</li>
+      </ul>
+      <h3>发射器类型</h3>
+      <ul class="type-list">
+        <li><b>环形</b> → <code>ring</code>（整圈 360°，每发旋转会写成 phase）。</li>
+        <li><b>扇形</b> 勾「瞄准玩家」→ <code>fan</code>；单发 → <code>aimed</code>；不勾瞄准 → 拆成 <code>wall count=1 dir=[…]</code> 的定向弹（工程里的普通兵·甲就是这么写的）。</li>
+        <li><b>弹幕墙</b> → <code>wall</code>：数量 / 子弹间距 / 缺口起始（从第几颗开始空，-1 = 不开口）/ 缺口宽度（空几颗）；不勾「整面墙朝玩家」时按角度导出 <code>dir</code>。</li>
+        <li><b>锁定弹</b> → <code>snipe</code>；<b>弹雨</b> → <code>rain</code>。锁定弹的 lead、护盾 shield、蓄力 track 等写在「新版剧本字段 JSON」里。</li>
+        <li><b>闪电</b> → <code>lightning</code>：支持 <code>count / width / telegraph / beamLife / angle / length / damage</code>，以及每道起点 <code>positions</code>（JSON）；不写 positions 时仍旧随机 x 落雷，不支持蓄力。</li>
+        <li><b>激光</b> → <code>laser</code>：预警线 → 光束（可旋转），支持 <code>aim / arc / count / spin / offset</code> 和颜色。</li>
+        <li><b>重锤</b> → <code>hammer</code>：锤子占位图 + 受击形状，等待 <code>telegraph</code> 后砸下；<code>shape</code> 可选 rect / circle / ellipse / polygon，对应的 <code>w / h / r / points</code> 会写入动作。勾瞄准打玩家当前位置，不勾则打敌人位置 + offsetX/Y。</li>
+        <li><b>轨迹</b> → <code>path</code>：普通弹沿手划折线飞（走完沿最后方向直飞），<code>count / spacing / speed / life</code> 与控制点一起导出。</li>
+      </ul>
+      <h3>生成游戏剧本</h3>
+      <p>顶栏「剧本」把当前敌人导出成 <code>scripts/enemies/&lt;id&gt;.gd</code>（<code>extends RefCounted</code> + <code>const DATA := {…}</code>），也可以只导出 DATA JSON 或全部敌人 JSON。</p>
+      <ul class="type-list">
+        <li>起始 / 持续 / 间隔 会展开成多个带 <code>t</code> 的动作；<b>蓄力</b>字段表示“开火前蓄力几秒”，导出时 <code>t</code> 会自动前移。</li>
+        <li><b>闪电</b> → <code>{"do": "lightning", "count": 3, "width": 28, "telegraph": 0.6, "life": 0.18, "damage": 2}</code>；写了 <code>positions / angle / length</code> 时一并导出。</li>
+        <li><b>激光</b> → <code>{"do": "laser", "count": 3, "arc": 90, "telegraph": 0.8, "beam_life": 0.5, "spin": 20, "width": 12, "color": "#fb7185"}</code>；<code>beamLife / offsetX / offsetY / angleStep</code> 会转成游戏字段。</li>
+        <li><b>重锤</b> → <code>{"do": "hammer", "shape": "circle", "r": 50, "telegraph": 0.9, "damage": 2}</code>；固定落点时会写 <code>x / y</code>（范围中心），多边形会写 <code>points</code>。</li>
+        <li><b>轨迹</b> → <code>{"do": "path", "points": [[x,y], …], "count": 8, "spacing": 30, "speed": 220, "life": 10}</code>。</li>
+        <li>速度写成 <code>speed</code>；<code>pierce / high / charge / shield / track / preview / flashable / lead</code> 等新字段写在发射器的「新版剧本字段（JSON）」里，会原样合并进动作。</li>
+<li>工坊与游戏使用同一尺寸 640×360，坐标 1:1；玩家速度 150、冲刺 430、判定半径 9、子弹判定半径 5 都与游戏一致。</li>
+        <li>加速度、追踪、抖动不会导出；偏移会并入激光 / 轨迹 / 重锤的导出参数；其余会列在警告里。</li>
+      </ul>
+      <h3>敌人数据 / 导入导出</h3>
+      <ul class="type-list">
+        <li><b>敌人文件 · scripts/enemies/&lt;id&gt;.gd</b>：右栏顶部可以改 id、显示名、体型（normal/elite/boss）、accent 颜色、血量、模式、回合后动作、场地、前置，以及任意数值覆盖 JSON；回合表在左栏编排。</li>
+        <li><b>导入 .gd</b>：选择工程里一个或多个敌人文件，按 id 覆盖或新增；<code>aimed / fan / burst / ring / wall / snipe / rain / lightning / laser / hammer / path</code> 和 pierce/high/charge 等字段会保留。<code>swap / knock / arena</code> 会存进该段的「段级特殊动作（JSON）」，可编辑并原样导出，但不参与预览。段落里的 <code>player_spawn</code> 会自动打开该段的「玩家出生点 → 写入剧本」并保留位置；顶层的 <code>round_once</code> / <code>round_modes</code> 会回填到左栏每个回合组的开关 / 模式下拉。</li>
+        <li><b>导出工程 JSON</b> 只是工坊备份，不是游戏数据；真正写回游戏的是「剧本 → .gd」。</li>
+        <li><b>恢复样张 / 导入工程 / 导入 .gd</b> 都会整份替换或覆盖敌人，替换前会自动往浏览器里另存一份备份，顶栏出现「恢复备份」时可以拿回来（刷新页面也还在）。改动会自动存进浏览器缓存；缓存读不出来时会另存一份 <code>danmaku-studio.v3.bad</code> 再用默认数据启动。</li>
+      </ul>
+      <h3>导出格式</h3>
+      <p>整份工程是一个 JSON：<code>{ name, encounters: [...] }</code>，每关带 <code>kind</code>（mob / elite / boss）与若干 <code>patterns</code>；每条弹幕带若干 <code>emitters</code>。字段含义：</p>
+      <pre><code>{
+  "boss": { "x": 450, "y": 168 },  // 敌人站位（每个弹幕独立）
+  "type": "ring | fan | wall | snipe | rain | lightning | laser | hammer | path",
+  "start": 0,        // 相对弹幕开始的秒数
+  "duration": 6,     // 打多久；0 = 一直打
+  "interval": 0.5,   // 每轮间隔（秒）
+  "count": 12,       // 每轮几发
+  "angle": 90,       // 基准角度，0°向右、90°向下
+  "arc": 360,        // 张角
+  "angleStep": 0,    // 每轮整体再转多少度
+  "speed": 170,      // px/s
+  "accel": 0,        // px/s²
+  "homing": 0,       // 追踪角速度 °/s
+  "wallSpacing": 28, // 弹幕墙的子弹间距
+  "gapIndex": 6,     // 弹幕墙缺口从第几颗开始（-1 = 不开口）
+  "gapWidth": 4,     // 弹幕墙缺口空几颗
+  "telegraph": 0.8,  // 激光预警秒数
+  "spin": 0,         // 激光旋转 °/s
+  "path": [[0,0],[120,80],[60,200]], // 轨迹点，相对敌人
+  "spacing": 30      // 轨迹上子弹的间距
+}</code></pre>
+      <p>同目录下的 <code>js/sim.js</code> 是这套数据的参考实现（无 DOM 依赖），接引擎时照着它写一遍就行；坐标与角度约定都写在文件头部。</p>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="scriptModal" hidden>
+  <div class="modal-backdrop" data-close-script></div>
+  <div class="modal-card script-card" role="dialog" aria-modal="true" aria-labelledby="scriptTitle">
+    <div class="modal-head">
+      <h2 id="scriptTitle">生成弹幕剧本</h2>
+      <button class="btn icon" data-close-script>✕</button>
+    </div>
+    <div class="modal-body script-body">
+      <div class="script-options">
+        <label class="opt"><span>格式</span>
+          <select id="scriptFormat">
+            <option value="file">GDScript · scripts/enemies/&lt;id&gt;.gd（完整文件）</option>
+            <option value="dataJson">JSON · 当前敌人 DATA</option>
+            <option value="allJson">JSON · 全部敌人 DATA</option>
+          </select>
+        </label>
+        <label class="opt"><span>目标画布</span>
+          <span class="size-inputs">
+            <input id="scriptW" type="number" value="640" min="200" max="2000" step="10">
+            <i>×</i>
+            <input id="scriptH" type="number" value="360" min="200" max="2000" step="10">
+          </span>
+        </label>
+      </div>
+      <div class="script-warn" id="scriptWarn"></div>
+      <textarea id="scriptOutput" spellcheck="false" readonly></textarea>
+      <div class="script-foot">
+        <span class="script-stats" id="scriptStats"></span>
+        <div class="script-actions">
+          <button class="btn ghost" id="scriptCopy">复制</button>
+          <button class="btn" id="scriptDownload">下载 .gd</button>
+        </div>
+      </div>
+      <p class="script-note">「scripts/enemies/&lt;id&gt;.gd」下载后直接覆盖 <code>巅峰之作_战斗/scripts/enemies/&lt;id&gt;.gd</code>；新敌人还要在 <code>scripts/enemy.gd</code> 的 <code>ENEMY_FILES</code> / <code>ENEMY_ORDER</code> 里登记。旧版的 <code>ENEMY_DATA</code>、<code>danmaku_data.json</code> 已不再使用——现有工程用的是每只敌人一个 <code>DATA</code> 文件。工坊是俯视角预览，目标是侧视角，站位按拉伸映射对齐。</p>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="emBatchModal" hidden>
+  <div class="modal-backdrop" data-close-embatch></div>
+  <div class="modal-card em-batch-card" role="dialog" aria-modal="true" aria-labelledby="emBatchTitle">
+    <div class="modal-head">
+      <h2 id="emBatchTitle">批量修改发射器</h2>
+      <button class="btn icon" data-close-embatch>✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="batch-note" id="emBatchNote"></p>
+      <div class="batch-grid" id="emBatchGrid"></div>
+      <div class="batch-actions">
+        <button class="btn ghost" data-close-embatch>取消</button>
+        <button class="btn" id="btnEmBatchApply">应用修改</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="js/sim.js"></script>
+<script src="js/defaults.js"></script>
+<script src="js/render.js"></script>
+<script src="js/scriptgen.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
