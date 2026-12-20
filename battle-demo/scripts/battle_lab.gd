@@ -144,13 +144,10 @@ func _update_info() -> void:
 		% [str(ENEMY_IDS[_index]), _index + 1, e.hp, e.max_hp])
 	lines.append("场地  %s" % _arena_path.get_file().get_basename())
 
-	# ---- 模式 / 段 ----
-	if e.mode_name == "chase":
-		lines.append("模式  追猎  段 %d/%d  路线 %d"
-			% [b._route_step + 1, b._route.size(), b._route_index + 1])
-	else:
-		lines.append("模式  循环  段 %d/%d"
-			% [b._module_index + 1, e.module_count()])
+	# ---- 模式 / 回合 / 段 ----
+	lines.append("模式  %s  回合 %d  段 %d/%d"
+		% ["追猎" if e.mode_name == "chase" else "循环",
+			maxi(b._round_index + 1, 1), b._round_step + 1, maxi(b._round.size(), 1)])
 
 	# ---- 状态机 ----
 	lines.append("状态  %s" % STATE_NAMES[int(b.state)])

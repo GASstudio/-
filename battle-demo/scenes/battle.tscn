@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://dt0j4l42xs53s"]
 
-[ext_resource type="Script" uid="uid://cwcqnv0q2wmun" path="res://scripts/battle.gd" id="1_battle"]
+[ext_resource type="Script" uid="uid://cqrmxg2wv7th1" path="res://scripts/battle.gd" id="1_battle"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
 [ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="3_enemy"]
 [ext_resource type="PackedScene" path="res://scenes/ui.tscn" id="4_ui"]

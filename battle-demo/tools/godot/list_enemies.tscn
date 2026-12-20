@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://b6tp61ccgulrl"]
 
-[ext_resource type="Script" path="res://tools/godot/list_enemies.gd" id="1_list"]
+[ext_resource type="Script" uid="uid://b7wq05gguttwd" path="res://tools/godot/list_enemies.gd" id="1_list"]
 
-[node name="ListEnemies" type="Node"]
+[node name="ListEnemies" type="Node" unique_id=1607235756]
 script = ExtResource("1_list")

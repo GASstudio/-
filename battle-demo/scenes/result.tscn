@@ -1,8 +1,9 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://bbs2ltgorpkst"]
 
-[ext_resource type="Script" path="res://scripts/result.gd" id="1_result"]
+[ext_resource type="Script" uid="uid://cdlqvpbib5umq" path="res://scripts/result.gd" id="1_result"]
 
-[node name="Result" type="Control"]
+[node name="Result" type="Control" unique_id=869179839]
+layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -10,7 +11,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_result")
 
-[node name="Dim" type="ColorRect" parent="."]
+[node name="Dim" type="ColorRect" parent="." unique_id=745178561]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -19,7 +20,7 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0, 0, 0, 0.72)
 
-[node name="Panel" type="ColorRect" parent="."]
+[node name="Panel" type="ColorRect" parent="." unique_id=190404996]
 layout_mode = 0
 offset_left = 150.0
 offset_top = 100.0
@@ -27,9 +28,8 @@ offset_right = 490.0
 offset_bottom = 260.0
 color = Color(0.1, 0.12, 0.18, 1)
 
-[node name="Title" type="Label" parent="Panel"]
+[node name="Title" type="Label" parent="Panel" unique_id=305717505]
 layout_mode = 0
-offset_left = 0.0
 offset_top = 14.0
 offset_right = 340.0
 offset_bottom = 70.0
@@ -38,7 +38,7 @@ text = "胜　利"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Detail" type="Label" parent="Panel"]
+[node name="Detail" type="Label" parent="Panel" unique_id=325212397]
 layout_mode = 0
 offset_left = 10.0
 offset_top = 78.0
@@ -46,11 +46,10 @@ offset_right = 330.0
 offset_bottom = 108.0
 theme_override_colors/font_color = Color(0.8, 0.85, 0.95, 1)
 theme_override_font_sizes/font_size = 15
-text = ""
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Hint" type="Label" parent="Panel"]
+[node name="Hint" type="Label" parent="Panel" unique_id=81825144]
 layout_mode = 0
 offset_left = 10.0
 offset_top = 122.0

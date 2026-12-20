@@ -1,13 +1,13 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://b2t77t77pjtvx"]
 
-[ext_resource type="Script" path="res://scripts/enemy.gd" id="1_enemy"]
-[ext_resource type="Texture2D" path="res://assets/enemy.png" id="2_texture"]
+[ext_resource type="Script" uid="uid://buhdq35gyas5t" path="res://scripts/enemy.gd" id="1_enemy"]
+[ext_resource type="Texture2D" uid="uid://3xepnxdkl3qe" path="res://assets/enemy.png" id="2_texture"]
 
-[node name="Enemy" type="Node2D"]
+[node name="Enemy" type="Node2D" unique_id=1499546942]
 script = ExtResource("1_enemy")
 
-[node name="Aura" type="Polygon2D" parent="."]
+[node name="Aura" type="Polygon2D" parent="." unique_id=1406594722]
 color = Color(1, 1, 1, 0)
 
-[node name="Sprite2D" type="Sprite2D" parent="."]
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1485628706]
 texture = ExtResource("2_texture")

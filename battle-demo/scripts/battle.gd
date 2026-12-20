@@ -7,21 +7,24 @@ extends Node2D
 ## 一回合的完整流程：
 ##
 ##   敌方回合（敌人放弹幕，你要冲过去）
-##        ├─ 冲到了 → 轮到你
-##        └─ 没冲到 → 按模式决定怎么重来（见下面 Mode）
+##        ├─ 冲到了 → 按模式决定（见下面 Mode）
+##        └─ 没冲到 → 本回合的段按顺序接着放，放完绕回第一段继续循环
 ##   我方回合（QTE：先看光，再按顺序）
 ##        └─ 4 个方向按完 → 结算伤害 → 停 1.6 秒 → 回到敌方回合
 ##
+## 敌人的弹幕按"回合组"编排（数据里的 rounds）：一个敌方回合打一个回合组，
+## 组里的段按顺序放，放完最后一段就绕回第一段循环，直到你冲到它面前。
+## 标了 once 的一次性段只在第一次经过时放，之后跳过。
+##
 ## 两种模式（改 mode 这一行切换）：
-##   LOOP  普通战斗 —— 一个敌方回合只打一套；没冲到就原地重放，你位置不倒退；
-##         你出手结束后，敌人换到下一个站位。
-##   CHASE Boss 战 —— 一个敌方回合连续打完全部段；每抓到一次敌人就移位进下一段；
-##         没抓到就退回本回合起点重来；所有段都抓到才轮到你。
+##   LOOP  普通战斗 —— 冲到敌人面前就轮到你。
+##   CHASE Boss 战 —— 抓到一次敌人就移位进下一段；本回合的段都抓到才轮到你。
+## 敌人数据里可写 "round_modes": "chase,loop,chase" 按回合覆盖模式（见 enemy.gd round_mode()）。
 ## ============================================================
 
 enum Mode {
-	LOOP,    ## 循环：一个回合一套，敌人每回合换位，失败不倒退
-	CHASE,   ## 追猎：一个回合打完全部段，抓到才换段，失败退回起点
+	LOOP,    ## 循环：冲到就换你出手
+	CHASE,   ## 追猎：抓到才换段，本回合的段都抓到才轮到你
 }
 
 enum State {
@@ -74,6 +77,8 @@ const LOOP_SKIP_DIST := 180.0
 ## 伤害结算后停多久
 const RESULT_TIME := 1.6
 const BREAK_PAUSE := 0.9        ## 破防后额外停顿，让破防帧看清楚
+## 非自愿位移的目标离玩家当前位置不超过这个距离时，不产生位移（原地不动）
+const NEAR_DIST := 16.0
 
 ## 护盾：一次 QTE 至少命中几次才能破盾（敌人数据里可用 shield_break_hits 覆盖）
 const SHIELD_BREAK_HITS := 3
@@ -136,11 +141,16 @@ var _flash_broke_shield := false   ## 这次闪现有没有顺手破盾（信号
 
 # 敌方回合
 var _module_index := 0        ## 当前在放第几段
-var _loop_index := -1         ## 循环模式：上一次用了哪一段
-var _route: Array = []        ## 追猎模式：这一回合要依次经过哪些段
-var _route_step := 0          ## 走到路线的第几个了
-var _route_index := -1        ## 上一次用了哪条路线（用来轮换）
+var _round: Array = []        ## 这一回合打的回合组：按顺序放哪些段
+var _round_step := 0          ## 走到回合组里的第几个了
+var _round_index := -1        ## 上一次用了哪个回合组（用来轮换）
+var _round_mode: Mode = Mode.LOOP   ## 当前回合组实际用的模式（round_modes 可按回合覆盖）
 var _enemy_home := Vector2.ZERO
+var _spent_once := {}         ## 已经放过的一次性段落（段号 → true），本场有效
+var _caught := {}             ## 追猎模式：这一回合里已经抓到过的段（段号 → true）
+var _segment_start_pos := Vector2.ZERO   ## 追猎：这一段开始时玩家站的位置（没抓到 → 飞回这里重放这一段）
+var _turn_serial := 0         ## 回合流程的"代号"：await 醒来后代号变了就放弃
+var _ending_turn := false     ## 敌方回合正在收尾（等玩家落地再进 QTE）
 
 ## 用 F6 单独跑某个战斗场景时，按场景根节点名字去挑敌人数据。
 ## （正常流程从地图进来时 Game.current_enemy_id 有值，用不到这个表）
@@ -336,6 +346,7 @@ func _start_player_turn(intro: String = "") -> void:
 		return
 
 	state = State.PLAYER_TURN
+	_ending_turn = false
 
 	# 随机生成这一轮的正确顺序
 	sequence.clear()
@@ -366,14 +377,13 @@ func _start_player_turn(intro: String = "") -> void:
 	ui.show_message(intro if intro != "" else "记住亮光的顺序！")
 
 
-## 把玩家摆到敌人旁边（敌人在左就往右站，反之亦然）
-func _place_beside_enemy() -> void:
+## 闪现后玩家要到的位置：敌人旁边的站位（敌人在左就往右站，反之亦然）
+func _beside_enemy_pos() -> Vector2:
 	var side := -1.0
 	if enemy.global_position.x < 320.0:
 		side = 1.0
 
-	player.teleport_to(enemy.global_position + Vector2(beside_gap * side, 0))
-	player.set_facing_left(side > 0.0)      # 面朝敌人
+	return enemy.global_position + Vector2(beside_gap * side, 0)
 
 
 func _tick_player_turn(delta: float) -> void:
@@ -528,123 +538,232 @@ func _start_enemy_turn() -> void:
 		return
 
 	state = State.ENEMY_TURN
+	_ending_turn = false
+	_turn_serial += 1
+	var serial := _turn_serial
 
 	# 敌我双方都恢复默认姿势（破防帧 / QTE 帧在这里退场）
 	player.reset_pose()
 	enemy.reset_pose()
 
-	# ① 决定这一回合用哪一段 / 哪条路线
-	if mode == Mode.CHASE:
-		_prepare_chase_route()
-	else:
-		_prepare_loop_module()
+	# ① 决定这一回合打哪个回合组、从哪一段开始
+	_caught.clear()
+	if not _prepare_round():
+		# 一次性段落全放完了：敌人没得放，这一回合直接轮到你
+		_end_enemy_turn("它没新招了 —— 轮到你！")
+		return
 
 	_enemy_home = enemy.module_pos(_module_index)
 
-	# ② 按剧本里设定的策略，处理玩家位置
-	_place_player_before_turn()
+	# ② 摆玩家位置：after_player_turn 规则 + 这一段自己的 player_spawn。
+	#    非自愿位移改成"击飞"：等落地之后再开打（否则弹幕追着空中的玩家打）。
+	player.can_move = false
+	await _fly_player_and_wait(_round_start_destination(_module_index))
+	if serial != _turn_serial or state != State.ENEMY_TURN:
+		return
 
+	_segment_start_pos = player.global_position
 	player.can_move = true
 	_begin_module()
 
 
-## 按 enemy.gd 里的 after_player_turn 决定玩家怎么处理：
-##   "player_reset" → 送到远处起点
-##   "boss_swap"    → 原地不动（但 boss 贴脸时兜底送走）
-func _place_player_before_turn() -> void:
+## 这一回合开始时玩家该站的位置：after_player_turn 规则，再被 player_spawn 覆盖。
+func _round_start_destination(module_index: int) -> Vector2:
+	var dest := player.global_position
+	var home := enemy.module_pos(module_index)
 	if enemy.after_player_turn == "player_reset":
-		_send_player_to_far_side()
+		dest = _far_side_of(home)
+	elif player.global_position.distance_to(home) < loop_skip_dist:
+		# boss_swap：玩家原地不动；兜底：敌人正好落在玩家旁边 → 还是把人送走
+		dest = _far_side_of(home)
+
+	if enemy.module_has_spawn(module_index):
+		dest = enemy.module_spawn(module_index)
+	return dest
+
+
+## 离敌人最远的那一侧的落点
+func _far_side_of(home: Vector2) -> Vector2:
+	var far_x := 60.0 if home.x > 320.0 else 580.0
+	return Vector2(far_x, home.y)
+
+
+## 击飞玩家到目标点并等落地（击飞本身见 player.gd 的 fly_to）
+func _fly_player_and_wait(target: Vector2) -> void:
+	if player.global_position.distance_to(target) < NEAR_DIST:
 		return
-
-	# boss_swap：玩家原地不动
-	# 兜底：boss 正好落在玩家旁边 → 还是把人送走，否则开局就"冲到了"
-	if player.global_position.distance_to(_enemy_home) < loop_skip_dist:
-		_send_player_to_far_side()
+	player.fly_to(target)
+	while player.is_flying():
+		await player.fly_finished
 
 
-## 把玩家送到"离敌人最远的那一边"（只在这里判断一次，之后不管）
-func _send_player_to_far_side() -> void:
-	var far_x := 60.0 if _enemy_home.x > 320.0 else 580.0
-	player.teleport_to(Vector2(far_x, _enemy_home.y))
-
-
-## 追猎：换下一条路线，从路线的第一段开始
-func _prepare_chase_route() -> void:
-	_route_index = (_route_index + 1) % enemy.route_count()
-	_route = enemy.route(_route_index)
-	_route_step = 0
-	_module_index = _module_of_route(0)
-
-	ui.show_message("躲开弹幕，冲到敌人面前！　第 1 / %d 段" % _route.size())
-
-
-## 循环：换到下一个站位（离玩家太近的会跳过）
-func _prepare_loop_module() -> void:
-	_choose_loop_module()
-	ui.show_message("敌人转移到另一侧 —— 再冲一次！")
-
-
-## 轮转到下一个站位。如果那个位置离玩家太近（<180），就再往后跳一个。
-func _choose_loop_module() -> void:
-	var total := enemy.module_count()
+## 选这一回合要打的回合组：轮换到下一个还有得放的回合组。
+## 循环模式多一条老规矩：开头那一段的站位离玩家太近（<loop_skip_dist）就先跳过去。
+## 一个回合组都没得放（全是放完的一次性段）就返回 false。
+func _prepare_round() -> bool:
+	var total := enemy.round_count()
+	var pick := -1
 
 	for _i in total:
-		_loop_index = (_loop_index + 1) % total
-		if player.global_position.distance_to(enemy.module_pos(_loop_index)) > loop_skip_dist:
-			break
+		_round_index = (_round_index + 1) % total
+		var candidate := enemy.round_modules(_round_index)
+		var step := _playable_step(candidate, 0)
+		if step < 0:
+			continue
+		# 按回合模式：loop 回合开头站位离玩家太近就先跳过去；chase 回合不跳
+		var candidate_mode := enemy.round_mode(_round_index)
+		if candidate_mode == "loop":
+			var home := enemy.module_pos(_module_of(candidate, step))
+			if player.global_position.distance_to(home) <= loop_skip_dist:
+				continue
+		pick = _round_index
+		_round = candidate
+		_round_step = step
+		_round_mode = Mode.CHASE if candidate_mode == "chase" else Mode.LOOP
+		break
 
-	_module_index = _loop_index
+	if pick < 0:
+		return false
+
+	_module_index = _module_of(_round, _round_step)
+	ui.show_message("躲开弹幕，冲到敌人面前！　回合 %d · 第 %d / %d 段"
+		% [_round_index + 1, _round_step + 1, _round.size()])
+	return true
+
+
+## 这个回合组里已经没得放了：换下一个还有得放的回合组（没有就返回 false）。
+func _switch_round() -> bool:
+	var total := enemy.round_count()
+	for _i in total:
+		_round_index = (_round_index + 1) % total
+		var candidate := enemy.round_modules(_round_index)
+		var step := _playable_step(candidate, 0)
+		if step < 0:
+			continue
+		_round = candidate
+		_round_step = step
+		_round_mode = Mode.CHASE if enemy.round_mode(_round_index) == "chase" else Mode.LOOP
+		return true
+	return false
+
+
+## 回合组里从 from 开始往后找下一个还能放的段（走到头绕回开头）；一个都没有返回 -1。
+## 放完的一次性段不再放；追猎模式下这一回合已经抓到的段也不再放。
+func _playable_step(round_list: Array, from: int) -> int:
+	var n := round_list.size()
+	for k in n:
+		var i := (from + k) % n
+		var idx := _module_of(round_list, i)
+		if not _spent_once.has(idx) and not _caught.has(idx):
+			return i
+	return -1
 
 
 ## 开始放第 _module_index 段
 func _begin_module() -> void:
+	if enemy.module_once(_module_index):
+		_spent_once[_module_index] = true
 	enemy.start_module(enemy.module_script(_module_index), enemy.module_pos(_module_index))
 
 
 ## 每帧检查：玩家冲到了吗？
 func _tick_enemy_turn(_delta: float) -> void:
+	if _ending_turn or player.is_flying():
+		return                                   # 正在等落地 / 收尾，不做判定
 	if enemy.reach_lock > 0.0:
 		return                                   # 换边后的短暂保护期
 	if player.global_position.distance_to(enemy.global_position) >= reach_dist:
 		return
 
 	# 冲到了
-	if mode == Mode.CHASE:
-		_advance_module()                        # 追猎：移位，进下一段
+	if _round_mode == Mode.CHASE:
+		_on_caught()                             # 追猎：移位，进下一段
 	else:
 		_end_enemy_turn()                        # 循环：直接换你出手
 
 
-## 追猎模式：抓到一次 → 沿路线走到下一段；路线走完就结束敌方回合
+## 追猎模式：抓到一次 → 进本回合的下一段；本回合的段都抓到了才轮到你。
 ## 注意：抓到的那一刻**不碎裂、不清空** —— 已经在飞的子弹继续飞，
 ## 弹幕只在"进入 QTE（敌方回合真正结束）"时才破裂。
-func _advance_module() -> void:
+func _on_caught() -> void:
 	enemy.stop_attack()
+	_caught[_module_index] = true
 
-	_route_step += 1
-
-	if _route_step >= _route.size():
+	var next := _chase_next_step(_round, _round_step + 1)
+	if next < 0:
 		_end_enemy_turn()
 		return
 
-	_module_index = _module_of_route(_route_step)
+	_enter_step(next)
+	ui.show_message("抓到！它移位了 —— 第 %d / %d 段" % [_round_step + 1, _round.size()])
+
+
+## 追猎：从 from 往后找下一段（不绕回；已经放过的段不会再放）。没有返回 -1。
+func _chase_next_step(round_list: Array, from: int) -> int:
+	for i in range(from, round_list.size()):
+		var idx := _module_of(round_list, i)
+		if _spent_once.has(idx):
+			continue
+		return i
+	return -1
+
+
+## 追猎没抓到这一段：回退到这一段开始前 —— 击飞回这段开始时玩家站的位置，同一段从头重放。
+## 不换下一段、也不清空本轮已经抓到过的段。
+func _retry_chase_segment() -> void:
+	enemy.stop_attack()
+	_turn_serial += 1
+	var serial := _turn_serial
+	player.can_move = false
+	ui.show_message("没抓到 —— 回到这一段开始的位置，再来一次！")
+	await _fly_player_and_wait(_segment_start_pos)
+	if serial != _turn_serial or state != State.ENEMY_TURN:
+		return
+	player.can_move = true
 	_begin_module()
-	ui.show_message("抓到！它移位了 —— 第 %d / %d 段" % [_route_step + 1, _route.size()])
 
 
-## 取路线里第 step 个"模块下标"，顺便防止 ROUTES 里写错数字导致越界
-func _module_of_route(step: int) -> int:
-	var raw := int(_route[step])
+## 取回合组里第 step 个"段下标"，顺便防止 rounds 里写错数字导致越界
+func _module_of(round_list: Array, step: int) -> int:
+	var raw := int(round_list[step])
 	var safe := clampi(raw, 0, enemy.module_count() - 1)
 	if raw != safe:
-		push_warning("ROUTES 里写了不存在的模块下标 %d（只有 %d 段），已临时当成 %d"
+		push_warning("rounds 里写了不存在的段下标 %d（只有 %d 段），已临时当成 %d"
 			% [raw, enemy.module_count(), safe])
 	return safe
 
 
+## 切到回合组里的第 step 段并开打。
+## 同一段原地重放：玩家留在现在的位置。
+## 换段：只有这一段写了 player_spawn 才把玩家击飞过去（等落地）—— 没写就留在原地，
+## 所以循环模式重复时玩家可以保留自己已经抵达的位置。
+func _enter_step(step: int) -> void:
+	var idx := _module_of(_round, step)
+	_round_step = step
+	if idx == _module_index:
+		_segment_start_pos = player.global_position
+		_begin_module()
+		return
+
+	_module_index = idx
+	_enemy_home = enemy.module_pos(idx)
+	if enemy.module_has_spawn(idx):
+		_turn_serial += 1
+		var serial := _turn_serial
+		await _fly_player_and_wait(enemy.module_spawn(idx))
+		if serial != _turn_serial or state != State.ENEMY_TURN:
+			return
+	_segment_start_pos = player.global_position
+	_begin_module()
+
+
 ## 一段剧本放完了，但玩家还没冲到
 func _on_module_finished() -> void:
-	if state != State.ENEMY_TURN:
+	if state != State.ENEMY_TURN or _ending_turn:
+		return
+
+	# 正在被击飞 / 等落位：这一段已经停了，落地后由对应流程继续
+	if player.is_flying():
 		return
 
 	# 恰好在这一帧冲到了，交给 _tick_enemy_turn 处理
@@ -653,25 +772,54 @@ func _on_module_finished() -> void:
 
 	# 同样不清空弹幕：让已经在飞的子弹飞完（它们自己有 4 秒寿命）
 
-	if mode == Mode.CHASE:
-		# 追猎：这一段没抓到 → 原地重来。
-		# 玩家**留在自己现在的位置**，不再被拉回回合起点
-		# （拉回去会出现"起点正好在敌人旁边 → 立刻算冲到了"的 bug）
-		_begin_module()
-		ui.show_message("没抓到 —— 这一段重来")
+	if _round_mode == Mode.CHASE:
+		# 追猎：这一段放完还没抓到 → 回退到这一段开始前（同一段从头重放）
+		_retry_chase_segment()
 		return
 
-	# 循环：敌人原地重复这一套，你跑到哪就留在哪
-	_begin_module()
-	ui.show_message("没冲过去 —— 再来一遍")
+	# 循环：没抓到 → 这一组里（除用过的一次性段）绕回开头接着重复
+	var was_once := enemy.module_once(_module_index)
+	var next := _playable_step(_round, _round_step + 1)
+
+	if next < 0:
+		# 这个回合组没得放了：换下一个还有得放的回合组，一个都没有才轮到你
+		if not _switch_round():
+			_end_enemy_turn("它没新招了 —— 轮到你！")
+			return
+		_enter_step(_round_step)
+		ui.show_message("这一段只放一次 —— 换到回合 %d · 第 %d / %d 段"
+			% [_round_index + 1, _round_step + 1, _round.size()])
+		return
+
+	var same := _module_of(_round, next) == _module_index
+	_enter_step(next)
+	if same:
+		# 回合组里只剩这一段了：原地重来，玩家留在现在的位置
+		ui.show_message("没冲过去 —— 再来一遍")
+		return
+
+	if was_once:
+		ui.show_message("这一段只放一次 —— 换到第 %d / %d 段" % [_round_step + 1, _round.size()])
+	else:
+		ui.show_message("这一段放完了 —— 换到第 %d / %d 段" % [_round_step + 1, _round.size()])
 
 
 func _end_enemy_turn(intro: String = "") -> void:
-	if state != State.ENEMY_TURN:
+	if state != State.ENEMY_TURN or _ending_turn:
 		return
 
+	_ending_turn = true
+	_turn_serial += 1
+	var serial := _turn_serial
 	enemy.stop_attack()
 	player.can_move = false
+
+	# 玩家还在被击飞途中 → 等落地再进 QTE（弹幕在落地那一刻碎）
+	if player.is_flying():
+		await player.fly_finished
+		if serial != _turn_serial or state != State.ENEMY_TURN:
+			return
+
 	_shatter_bullets()          # 进入 QTE（敌方回合结束）→ 场上子弹破裂
 	_start_player_turn(intro)
 
@@ -694,7 +842,7 @@ func _on_player_flash() -> void:
 
 
 func _do_player_flash() -> void:
-	if state != State.ENEMY_TURN:
+	if state != State.ENEMY_TURN or _ending_turn:
 		return
 	if not is_instance_valid(player) or not is_instance_valid(enemy):
 		return
@@ -702,12 +850,20 @@ func _do_player_flash() -> void:
 	var broke := _flash_broke_shield
 	_flash_broke_shield = false
 
-	# 瞬移的起点炸一下
+	# 击飞的起点炸一下
 	Fx.burst(player.global_position, Color(0.6, 0.95, 1.0), 14, 120.0, 2.0, 0.4)
 	Sfx.play("ok")
 
-	# 闪现的奖励：直接瞬移到敌人面前（普通靠近触发 QTE 则保持原地）
-	_place_beside_enemy()
+	# 闪现的奖励：击飞到敌人面前（普通靠近触发 QTE 则保持原地）
+	# 击飞要花时间 → 等落地再进 QTE，免得 QTE 在飞行途中开始
+	_turn_serial += 1
+	var serial := _turn_serial
+	player.can_move = false
+	var target := _beside_enemy_pos()
+	player.set_facing_left(target.x > enemy.global_position.x)   # 面朝敌人
+	await _fly_player_and_wait(target)
+	if serial != _turn_serial or state != State.ENEMY_TURN:
+		return
 
 	var msg := "闪现！穿过蓄力弹幕，直接到敌人面前"
 	if broke:

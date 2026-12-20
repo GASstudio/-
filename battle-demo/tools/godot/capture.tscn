@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://crx4vtn0s37ny"]
 
-[ext_resource type="Script" path="res://tools/godot/capture.gd" id="1_cap"]
+[ext_resource type="Script" uid="uid://d1s7uo1oo6gkb" path="res://tools/godot/capture.gd" id="1_cap"]
 
-[node name="Capture" type="Node"]
+[node name="Capture" type="Node" unique_id=1315742450]
 script = ExtResource("1_cap")

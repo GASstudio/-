@@ -1,7 +1,7 @@
 class_name BattlePlayer
 extends CharacterBody2D
 ## ============================================================
-## 玩家：移动 / 冲刺 / 受伤 / 被击退 / 站上高台
+## 玩家：移动 / 冲刺 / 受伤 / 被击退 / 被击飞（非自愿位移） / 站上高台
 ## ============================================================
 ## 这个文件只管"玩家自己"的事，不关心回合流程（那是 battle.gd 的事）。
 ##
@@ -16,6 +16,7 @@ extends CharacterBody2D
 
 signal died                      ## 血量归零时发出
 signal flashed                   ## 冲刺穿过带 flashable 的弹幕时发出（战斗总导演接）
+signal fly_finished              ## 击飞落地（battle.gd 等落地后再继续回合流程）
 
 # ---------------- 可调参数 ----------------
 const SPEED := 150.0             ## 普通移动速度（像素/秒）
@@ -33,6 +34,15 @@ const HIT_KNOCKBACK_DIST := 80.0
 const HIT_STAGGER_TIME := 0.3
 
 const STEP_UP := 14.0            ## 站上台子时，身体要往上抬多少
+
+## 击飞（非自愿位移）：圆形占位沿抛物线飞到目标点。击飞图还没画，占位圆先顶替。
+const FLY_SPEED := 620.0         ## 击飞速度（像素/秒）
+const FLY_MIN_TIME := 0.20       ## 最短飞行时间
+const FLY_MAX_TIME := 0.60       ## 最长飞行时间
+const FLY_ARC_HEIGHT := 36.0     ## 抛物线最高抬升
+const FLY_NEAR_DIST := 16.0      ## 离目标点这么近就不产生位移（原地不动）
+const FLY_RADIUS := 14.0         ## 占位圆半径
+const FLY_COLOR := Color(0.62, 0.85, 0.98, 0.95)
 const ARENA_MIN := Vector2(40.0, 50.0)    ## 场地左上边界
 const ARENA_MAX := Vector2(600.0, 320.0)  ## 场地右下边界
 
@@ -89,6 +99,14 @@ var _hit_stagger := 0.0          ## 受击硬直剩余时间（期间不能移�
 var _knock_velocity := Vector2.ZERO   ## 击退速度（会随时间衰减）
 var _knock_timer := 0.0
 
+## 击飞（所有非自愿位移统一走这里，见 fly_to）
+var _flying := false
+var _fly_from := Vector2.ZERO
+var _fly_to := Vector2.ZERO
+var _fly_t := 0.0
+var _fly_dur := 0.0
+var _fly_arc := 0.0
+
 # ---------------- 节点 ----------------
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var shadow: Sprite2D = $Shadow
@@ -114,6 +132,11 @@ func _physics_process(delta: float) -> void:
 	_dash_cooldown = maxf(_dash_cooldown - delta, 0.0)
 	_eat_timer = maxf(_eat_timer - delta, 0.0)
 	_hit_stagger = maxf(_hit_stagger - delta, 0.0)
+
+	# 击飞途中：位置只由 _tick_fly 控制，不给输入 / 冲刺 / 击退插手
+	if _flying:
+		_tick_fly(delta)
+		return
 
 	if _dash_timer > 0.0:
 		# 冲刺中：速度完全由冲刺接管，无视输入
@@ -195,6 +218,11 @@ func _apply_knockback(delta: float) -> void:
 ## 盒子没压的时候（整屏）算出来和原来的 ARENA_MIN/MAX 完全一样，手感不变；
 ## 压场时活动区跟着缩，玩家就不能站在盒子外面逃弹幕了。
 func _clamp_to_arena() -> void:
+	global_position = _clamp_to_play_area(global_position)
+
+
+## 把一个点夹进"活动范围 = 自己的边界 ∩ 弹幕盒"。
+func _clamp_to_play_area(pos: Vector2) -> Vector2:
 	var b := ArenaScript.bounds
 	var lo := Vector2(
 		maxf(ARENA_MIN.x, b.position.x + BOX_INSET.x),
@@ -211,7 +239,7 @@ func _clamp_to_arena() -> void:
 		lo.y = b.get_center().y
 		hi.y = lo.y
 
-	global_position = global_position.clamp(lo, hi)
+	return pos.clamp(lo, hi)
 
 
 # ============================================================
@@ -358,6 +386,74 @@ func halt_motion() -> void:
 func set_facing_left(is_left: bool) -> void:
 	_facing_left = is_left
 	sprite.flip_h = is_left
+
+
+# ============================================================
+#  击飞（非自愿位移）—— 圆形占位
+# ============================================================
+
+## 现在是不是正在被击飞（battle.gd 靠它决定要不要等落地）
+func is_flying() -> bool:
+	return _flying
+
+
+## 击飞：用于摆位 / player_spawn / 追猎没抓到回本段起点 / 闪现到敌人面前
+## （击退类动作仍走原来的速度冲量 / 击退动画，不经过这里）。
+## 击飞的图还没画 → 用圆形占位沿抛物线飞到目标点，落地发 fly_finished。
+## 玩家当前位置离目标点不到 FLY_NEAR_DIST 时不产生位移（原地不动）。
+func fly_to(target: Vector2) -> void:
+	var t := _clamp_to_play_area(target)
+	var dist := global_position.distance_to(t)
+	if dist < FLY_NEAR_DIST:
+		return
+
+	_flying = true
+	_fly_from = global_position
+	_fly_to = t
+	_fly_t = 0.0
+	_fly_dur = clampf(dist / FLY_SPEED, FLY_MIN_TIME, FLY_MAX_TIME)
+	_fly_arc = minf(FLY_ARC_HEIGHT, dist * 0.35)
+
+	velocity = Vector2.ZERO
+	_dash_timer = 0.0
+	_knock_timer = 0.0
+	_knock_velocity = Vector2.ZERO
+	invuln = maxf(invuln, _fly_dur + 0.05)   # 飞行途中不受伤，免得被弹幕打断落点
+
+	sprite.visible = false
+	shadow.visible = false
+	queue_redraw()
+
+
+func _tick_fly(delta: float) -> void:
+	_fly_t += delta
+	var k := clampf(_fly_t / _fly_dur, 0.0, 1.0)
+	var pos := _fly_from.lerp(_fly_to, k)
+	pos.y -= sin(k * PI) * _fly_arc        # 抛物线：起跳抬起来再落下
+	global_position = pos
+
+	if k >= 1.0:
+		_finish_fly()
+
+
+func _finish_fly() -> void:
+	_flying = false
+	global_position = _fly_to
+	velocity = Vector2.ZERO
+	sprite.visible = true
+	shadow.visible = true
+	queue_redraw()
+	Fx.burst(global_position, Color(1.0, 0.85, 0.5), 12)
+	fly_finished.emit()
+
+
+## 击飞占位：一个圆（击飞图还没画，先顶替人物）
+func _draw() -> void:
+	if not _flying:
+		return
+
+	draw_circle(Vector2.ZERO, FLY_RADIUS, FLY_COLOR)
+	draw_arc(Vector2.ZERO, FLY_RADIUS, 0.0, TAU, 28, Color(1.0, 1.0, 1.0, 0.9), 1.5, true)
 
 
 ## 被从 from_pos 这个点推开 distance 像素。

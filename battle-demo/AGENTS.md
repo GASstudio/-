@@ -1,5 +1,14 @@
 # AGENTS.md
 
+> **协同开工先读**：本工程属于 `D:\work_on_use` 工作区。动手前先读
+> `D:\work_on_use\collab\衔接.md`，再读其中列出的 `collab\HANDOFF.md` 和
+> `D:\work_on_use\交接.md`；任务范围、分支和验收以 `collab\tasks\` 的当前任务单为准。
+> 下面的工程约定同样必须遵守。
+
+## 引擎版本（用户 2026-12-19 定）
+
+**本工程及以后所有项目一律在 Godot 4.8-stable 上运行**（GUI：`D:\normal\Godot_v4.8-stable_win64.exe`；命令行：`D:\normal\Godot_v4.8-stable_win64_console.exe`）。不要再用 4.7.2；它只是回滚备份，只有用户明确要求回滚时才用。
+
 给所有 AI 助手看的约定（Qoder / DSH / 其他 agent）。**工程概览看 `README.md`，
 弹幕写法看 `docs/弹幕剧本怎么写.md`**，这份只讲"必须遵守的规矩"。
 
@@ -16,11 +25,11 @@
 
 ## 2. 引擎与命令
 
-Godot 4.7.2 控制台版：`D:\normal\Godot_v4.7.2-stable_win64_console.exe`
+Godot 4.8 控制台版：`D:\normal\Godot_v4.8-stable_win64_console.exe`（4.7.2 只作回滚备份，默认不用）
 
 ```powershell
 # 导入 / 刷新资源与类缓存
-& "D:\normal\Godot_v4.7.2-stable_win64_console.exe" --headless --path "<工程目录>" --import
+& "D:\normal\Godot_v4.8-stable_win64_console.exe" --headless --path "<工程目录>" --import
 
 # 跑主场景 120 帧
 & "..." --headless --path "<工程目录>" --quit-after 120

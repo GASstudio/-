@@ -1,6 +1,6 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://dvoo2f1drmu52"]
 
-[ext_resource type="Script" path="res://scripts/battle.gd" id="1_battle"]
+[ext_resource type="Script" uid="uid://cqrmxg2wv7th1" path="res://scripts/battle.gd" id="1_battle"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
 [ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="3_enemy"]
 [ext_resource type="PackedScene" path="res://scenes/ui.tscn" id="4_ui"]
@@ -11,101 +11,101 @@ size = Vector2(130, 22)
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_pillar"]
 size = Vector2(30, 56)
 
-[node name="BattleCover" type="Node2D"]
+[node name="BattleCover" type="Node2D" unique_id=349180583]
 script = ExtResource("1_battle")
 
-[node name="Background" type="Polygon2D" parent="."]
+[node name="Background" type="Polygon2D" parent="." unique_id=1440551842]
 color = Color(0.06, 0.07, 0.11, 1)
 polygon = PackedVector2Array(-2048, -2048, 2048, -2048, 2048, 2048, -2048, 2048)
 
-[node name="Cover" type="Node2D" parent="."]
+[node name="Cover" type="Node2D" parent="." unique_id=1812938224]
 
-[node name="CoverLT" type="StaticBody2D" parent="Cover"]
+[node name="CoverLT" type="StaticBody2D" parent="Cover" unique_id=901526455]
 position = Vector2(160, 100)
 collision_layer = 16
 collision_mask = 0
 
-[node name="Visual" type="Polygon2D" parent="Cover/CoverLT"]
+[node name="Visual" type="Polygon2D" parent="Cover/CoverLT" unique_id=977634647]
 color = Color(0.22, 0.26, 0.36, 1)
 polygon = PackedVector2Array(-65, -11, 65, -11, 65, 11, -65, 11)
 
-[node name="Edge" type="Polygon2D" parent="Cover/CoverLT"]
+[node name="Edge" type="Polygon2D" parent="Cover/CoverLT" unique_id=1872256239]
 color = Color(0.4, 0.48, 0.66, 1)
 polygon = PackedVector2Array(-65, -11, 65, -11, 65, -7, -65, -7)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/CoverLT"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/CoverLT" unique_id=335513812]
 shape = SubResource("RectangleShape2D_long")
 
-[node name="CoverRT" type="StaticBody2D" parent="Cover"]
+[node name="CoverRT" type="StaticBody2D" parent="Cover" unique_id=2094904978]
 position = Vector2(480, 100)
 collision_layer = 16
 collision_mask = 0
 
-[node name="Visual" type="Polygon2D" parent="Cover/CoverRT"]
+[node name="Visual" type="Polygon2D" parent="Cover/CoverRT" unique_id=615742741]
 color = Color(0.22, 0.26, 0.36, 1)
 polygon = PackedVector2Array(-65, -11, 65, -11, 65, 11, -65, 11)
 
-[node name="Edge" type="Polygon2D" parent="Cover/CoverRT"]
+[node name="Edge" type="Polygon2D" parent="Cover/CoverRT" unique_id=810077006]
 color = Color(0.4, 0.48, 0.66, 1)
 polygon = PackedVector2Array(-65, -11, 65, -11, 65, -7, -65, -7)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/CoverRT"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/CoverRT" unique_id=478262712]
 shape = SubResource("RectangleShape2D_long")
 
-[node name="CoverLB" type="StaticBody2D" parent="Cover"]
+[node name="CoverLB" type="StaticBody2D" parent="Cover" unique_id=764587520]
 position = Vector2(160, 260)
 collision_layer = 16
 collision_mask = 0
 
-[node name="Visual" type="Polygon2D" parent="Cover/CoverLB"]
+[node name="Visual" type="Polygon2D" parent="Cover/CoverLB" unique_id=1905778898]
 color = Color(0.22, 0.26, 0.36, 1)
 polygon = PackedVector2Array(-65, -11, 65, -11, 65, 11, -65, 11)
 
-[node name="Edge" type="Polygon2D" parent="Cover/CoverLB"]
+[node name="Edge" type="Polygon2D" parent="Cover/CoverLB" unique_id=14099003]
 color = Color(0.4, 0.48, 0.66, 1)
 polygon = PackedVector2Array(-65, -11, 65, -11, 65, -7, -65, -7)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/CoverLB"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/CoverLB" unique_id=2138062964]
 shape = SubResource("RectangleShape2D_long")
 
-[node name="CoverRB" type="StaticBody2D" parent="Cover"]
+[node name="CoverRB" type="StaticBody2D" parent="Cover" unique_id=1428043409]
 position = Vector2(480, 260)
 collision_layer = 16
 collision_mask = 0
 
-[node name="Visual" type="Polygon2D" parent="Cover/CoverRB"]
+[node name="Visual" type="Polygon2D" parent="Cover/CoverRB" unique_id=1140460404]
 color = Color(0.22, 0.26, 0.36, 1)
 polygon = PackedVector2Array(-65, -11, 65, -11, 65, 11, -65, 11)
 
-[node name="Edge" type="Polygon2D" parent="Cover/CoverRB"]
+[node name="Edge" type="Polygon2D" parent="Cover/CoverRB" unique_id=452774573]
 color = Color(0.4, 0.48, 0.66, 1)
 polygon = PackedVector2Array(-65, -11, 65, -11, 65, -7, -65, -7)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/CoverRB"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/CoverRB" unique_id=353487254]
 shape = SubResource("RectangleShape2D_long")
 
-[node name="Pillar" type="StaticBody2D" parent="Cover"]
+[node name="Pillar" type="StaticBody2D" parent="Cover" unique_id=380768669]
 position = Vector2(320, 180)
 collision_layer = 16
 collision_mask = 0
 
-[node name="Visual" type="Polygon2D" parent="Cover/Pillar"]
+[node name="Visual" type="Polygon2D" parent="Cover/Pillar" unique_id=1811570069]
 color = Color(0.22, 0.26, 0.36, 1)
 polygon = PackedVector2Array(-15, -28, 15, -28, 15, 28, -15, 28)
 
-[node name="Edge" type="Polygon2D" parent="Cover/Pillar"]
+[node name="Edge" type="Polygon2D" parent="Cover/Pillar" unique_id=549299277]
 color = Color(0.4, 0.48, 0.66, 1)
 polygon = PackedVector2Array(-15, -28, 15, -28, 15, -23, -15, -23)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/Pillar"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cover/Pillar" unique_id=177642069]
 shape = SubResource("RectangleShape2D_pillar")
 
-[node name="Player" parent="." instance=ExtResource("2_player")]
+[node name="Player" parent="." unique_id=1784345900 instance=ExtResource("2_player")]
 position = Vector2(120, 180)
 
-[node name="Enemy" parent="." instance=ExtResource("3_enemy")]
+[node name="Enemy" parent="." unique_id=461938021 instance=ExtResource("3_enemy")]
 position = Vector2(520, 180)
 
-[node name="Bullets" type="Node2D" parent="."]
+[node name="Bullets" type="Node2D" parent="." unique_id=480865030]
 
-[node name="UI" parent="." instance=ExtResource("4_ui")]
+[node name="UI" parent="." unique_id=29328076 instance=ExtResource("4_ui")]
