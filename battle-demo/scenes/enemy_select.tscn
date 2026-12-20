@@ -1,8 +1,10 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://csdaaxi6hs2y6"]
 
-[ext_resource type="Script" path="res://scripts/enemy_select.gd" id="1_sel"]
+[ext_resource type="Script" uid="uid://xvasef7035wq" path="res://scripts/enemy_select.gd" id="1_sel"]
 
-[node name="EnemySelect" type="Control"]
+[node name="EnemySelect" type="Control" unique_id=1584791816]
+layout_mode = 3
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2

@@ -1,23 +1,24 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://crai00ue80ep2"]
 
-[ext_resource type="Script" path="res://scripts/battle_lab.gd" id="1_lab"]
+[ext_resource type="Script" uid="uid://b2lwc1ip63fgh" path="res://scripts/battle_lab.gd" id="1_lab"]
 
-[node name="BattleLab" type="Node2D"]
+[node name="BattleLab" type="Node2D" unique_id=753447429]
 script = ExtResource("1_lab")
 
-[node name="Arena" type="Node2D" parent="."]
+[node name="Arena" type="Node2D" parent="." unique_id=258169661]
 
-[node name="HUD" type="CanvasLayer" parent="."]
+[node name="HUD" type="CanvasLayer" parent="." unique_id=1345701868]
 layer = 50
 
-[node name="Panel" type="ColorRect" parent="HUD"]
+[node name="Panel" type="ColorRect" parent="HUD" unique_id=62392564]
 offset_left = 8.0
 offset_top = 70.0
 offset_right = 232.0
 offset_bottom = 298.0
 color = Color(0.02, 0.03, 0.06, 0.32)
 
-[node name="Info" type="Label" parent="HUD/Panel"]
+[node name="Info" type="Label" parent="HUD/Panel" unique_id=1349769620]
+layout_mode = 0
 offset_left = 6.0
 offset_top = 4.0
 offset_right = 220.0
@@ -26,9 +27,8 @@ theme_override_colors/font_color = Color(0.78, 0.93, 1, 0.95)
 theme_override_colors/font_outline_color = Color(0.02, 0.03, 0.06, 0.95)
 theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 11
-text = ""
 
-[node name="Help" type="Label" parent="HUD"]
+[node name="Help" type="Label" parent="HUD" unique_id=2028852059]
 offset_left = 8.0
 offset_top = 306.0
 offset_right = 632.0

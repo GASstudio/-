@@ -1,23 +1,23 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene format=3 uid="uid://dh441t5l6gqdd"]
 
-[ext_resource type="Script" path="res://scripts/battle.gd" id="1_battle"]
-[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
-[ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="3_enemy"]
-[ext_resource type="PackedScene" path="res://scenes/ui.tscn" id="4_ui"]
+[ext_resource type="Script" uid="uid://cqrmxg2wv7th1" path="res://scripts/battle.gd" id="1_battle"]
+[ext_resource type="PackedScene" uid="uid://dabahc4x3xnan" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" uid="uid://b2t77t77pjtvx" path="res://scenes/enemy.tscn" id="3_enemy"]
+[ext_resource type="PackedScene" uid="uid://cghribegmho0o" path="res://scenes/ui.tscn" id="4_ui"]
 
-[node name="TestPath" type="Node2D"]
+[node name="TestPath" type="Node2D" unique_id=558847157]
 script = ExtResource("1_battle")
 
-[node name="Background" type="Polygon2D" parent="."]
+[node name="Background" type="Polygon2D" parent="." unique_id=790834179]
 color = Color(0.07, 0.08, 0.12, 1)
 polygon = PackedVector2Array(-2048, -2048, 2048, -2048, 2048, 2048, -2048, 2048)
 
-[node name="Player" parent="." instance=ExtResource("2_player")]
+[node name="Player" parent="." unique_id=545638987 instance=ExtResource("2_player")]
 position = Vector2(120, 180)
 
-[node name="Enemy" parent="." instance=ExtResource("3_enemy")]
+[node name="Enemy" parent="." unique_id=1073304203 instance=ExtResource("3_enemy")]
 position = Vector2(520, 180)
 
-[node name="Bullets" type="Node2D" parent="."]
+[node name="Bullets" type="Node2D" parent="." unique_id=792053611]
 
-[node name="UI" parent="." instance=ExtResource("4_ui")]
+[node name="UI" parent="." unique_id=1798000659 instance=ExtResource("4_ui")]

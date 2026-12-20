@@ -27,7 +27,7 @@ func _ready() -> void:
 			"mode": str(d.get("mode", "loop")),
 			"field": str(d.get("field", "")),
 			"modules": (d.get("modules", []) as Array).size(),
-			"routes": (d.get("routes", []) as Array).size(),
+			"rounds": (d.get("rounds", d.get("routes", [])) as Array).size(),
 			"bullet_speed": float(d.get("bullet_speed", 210.0)),
 		})
 

@@ -29,6 +29,9 @@ var battle_return_scene := SELECT_SCENE
 var pending_won := false
 var pending_hp := 0
 
+## 本次启动是否已经看过开局的「操作按键」教程（一局游戏只弹一次；重新启动会再弹）
+var tutorial_seen := false
+
 
 # ============================================================
 #  场景流转

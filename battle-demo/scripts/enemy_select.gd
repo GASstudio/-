@@ -47,6 +47,7 @@ var _enemies: Array = []     ## 由数据文件生成
 var _track: Control
 var _slots: Array = []
 var _name_label: Label
+var _tutorial: Control = null   ## 开局「操作按键」教程（显示时为全屏遮罩）
 
 
 func _ready() -> void:
@@ -63,6 +64,7 @@ func _ready() -> void:
 	_build_hud()
 	_ensure_visible(selected)
 	_refresh()
+	_maybe_show_tutorial()
 
 
 ## 把数据表变成界面要用的列表（顺序就是 ENEMY_ORDER，按 test_ 前缀过滤）
@@ -87,6 +89,9 @@ func _build_enemy_list() -> Array:
 # ============================================================
 
 func _process(delta: float) -> void:
+	if _tutorial != null:
+		return                       # 教程开着：不响应贴边滚动
+
 	var vp := _view_size()
 	var m := get_local_mouse_position()
 
@@ -105,6 +110,13 @@ func _process(delta: float) -> void:
 # ============================================================
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _tutorial != null:
+		# 教程开着：回车 / 空格 / Esc 只负责关掉教程，不能顺手开打
+		if event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel"):
+			_close_tutorial()
+			get_viewport().set_input_as_handled()
+		return
+
 	if test_only and event.is_action_pressed("ui_cancel"):
 		_back_to_select()
 	elif event.is_action_pressed("ui_right"):
@@ -259,6 +271,110 @@ func _build_hud() -> void:
 	hint.add_theme_color_override("font_color", Color(0.45, 0.45, 0.5))
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hint)
+
+
+# ============================================================
+#  开局教程：只列操作按键（每次启动游戏第一次进主选敌界面时显示）
+# ============================================================
+
+func _maybe_show_tutorial() -> void:
+	if test_only or Game.tutorial_seen:
+		return
+	_tutorial = _build_tutorial()
+	add_child(_tutorial)
+
+
+func _close_tutorial() -> void:
+	if _tutorial == null:
+		return
+	_tutorial.queue_free()
+	_tutorial = null
+	Game.tutorial_seen = true
+	Sfx.play("click")
+
+
+func _build_tutorial() -> Control:
+	var vp := _view_size()
+	var vw := vp.x
+
+	var layer := Control.new()
+	layer.size = vp
+	layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.z_index = 50
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.05, 0.82)
+	dim.size = vp
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(dim)
+
+	var panel_w := 420.0
+	var panel_h := 290.0
+	var panel := Panel.new()
+	panel.position = Vector2((vw - panel_w) * 0.5, (vp.y - panel_h) * 0.5)
+	panel.size = Vector2(panel_w, panel_h)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.09, 0.13, 0.98)
+	sb.border_color = Color(0.98, 0.86, 0.42, 0.85)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	panel.add_theme_stylebox_override("panel", sb)
+	layer.add_child(panel)
+
+	var title := Label.new()
+	title.text = "操作按键"
+	title.position = Vector2(0.0, 12.0)
+	title.size = Vector2(panel_w, 26.0)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color(0.98, 0.86, 0.42))
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(title)
+
+	var rows := [
+		["WASD", "移动"],
+		["Shift", "冲刺"],
+		["F", "吃食物"],
+		["方向键", "QTE 输入"],
+		["← →", "选择敌人"],
+		["鼠标点击", "选择敌人"],
+		["回车 / 空格", "确认 / 继续"],
+		["R", "重开（战斗结束后）"],
+	]
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.position = Vector2((panel_w - 308.0) * 0.5, 50.0)
+	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("v_separation", 4)
+	for row in rows:
+		var key := Label.new()
+		key.text = str(row[0])
+		key.custom_minimum_size = Vector2(130.0, 20.0)
+		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		key.add_theme_font_size_override("font_size", 14)
+		key.add_theme_color_override("font_color", Color(0.98, 0.86, 0.42))
+		key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.add_child(key)
+
+		var what := Label.new()
+		what.text = str(row[1])
+		what.custom_minimum_size = Vector2(150.0, 20.0)
+		what.add_theme_font_size_override("font_size", 14)
+		what.add_theme_color_override("font_color", Color(0.95, 0.95, 0.95))
+		what.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.add_child(what)
+	panel.add_child(grid)
+
+	var start := Button.new()
+	start.text = "开始（回车 / 空格）"
+	start.focus_mode = Control.FOCUS_NONE
+	start.position = Vector2((panel_w - 200.0) * 0.5, panel_h - 42.0)
+	start.size = Vector2(200.0, 30.0)
+	start.pressed.connect(_close_tutorial)
+	panel.add_child(start)
+
+	return layer
 
 
 func _add_check(text: String, pos: Vector2, box_x: float, on_changed: Callable) -> void:
