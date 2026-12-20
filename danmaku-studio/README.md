@@ -28,13 +28,13 @@
 
 | 敌人 ID | 显示名 | 体型 | HP | 模式 | 回合后 | 场地 | 段数 / 动作数 | 回合表 |
 |---|---|---|---|---|---|---|---|---|
-| `slime_a` | 普通兵 · 甲 | normal | 40 | loop | boss_swap | battle.tscn | 2 / 25 | `[[0],[1]]` |
-| `slime_b` | 普通兵 · 乙 | normal | 56 | loop | player_reset | battle.tscn | 2 / 8 | `[[0],[1]]` |
-| `slime_c` | 普通兵 · 丙 | normal | 72 | chase | boss_swap | battle_cover.tscn | 4 / 44 | `[[0,2],[2,3,0]]` |
+| `slime_a` | 普通兵 · 甲 | normal | 40 | loop | boss_swap | battle.tscn | 3 / 39 | `[[0,1],[2]]` |
+| `slime_b` | 普通兵 · 乙 | normal | 56 | loop | boss_swap | battle.tscn | 2 / 8 | `[[0],[1]]` |
+| `slime_c` | 普通兵 · 丙 | normal | 72 | chase | boss_swap | battle_cover.tscn | 5 / 45 | `[[0],[4,2,3],[1]]` |
 | `elite` | 精英 | elite | 90 | chase | player_reset | battle_cover.tscn | 3 / 8 | `[[0,1],[1,2,0]]` |
 | `boss` | BOSS | boss | 140 | chase | player_reset | battle_boss.tscn | 3 / 13 | `[[0,1,2],[2,1,0],[0,2]]` |
 
-一共 5 只敌人、14 段、98 个动作。`boss` 的 `requires` 是 `slime_a, slime_b, slime_c`。回合表里的数字是段号（从 0 开始），一个回合里的段播完就回到这个回合的开头重播，敌人回合不会因为剧本播完而结束。
+一共 5 只敌人、16 段、113 个动作。`boss` 的 `requires` 是 `slime_a, slime_b, slime_c`。回合表里的数字是段号（从 0 开始），一个回合里的段播完就回到这个回合的开头重播，敌人回合不会因为剧本播完而结束。
 
 工程里还有 `test_*.gd` 测试敌人（例如 `test_laser.gd`、`test_lightning.gd`）。默认快照只放 5 只正式敌人；想编辑它们，点顶栏「导入 .gd」选中对应文件即可。
 
@@ -67,7 +67,7 @@ node tools/sync-defaults.js --with-tests  # 连 test_*.gd 一起同步（默认�
   - 前置（`slime_a, slime_b`）；回合表在左栏编排，这里只做说明
   - 数值覆盖 JSON：`{"bullet_speed": 240, "bullet_damage": 3, "qte_seq_len": 4}`
   - 这些字段会写进导出的 `.gd`
-- **右栏 · 弹幕段**：名称、颜色、敌人位置、**一次性**、**玩家出生点**、备注、**段级特殊动作 JSON**（`swap/knock/arena`，只导出不预览）、上移/下移/复制、时长/发射器数/同屏峰值。
+- **右栏 · 弹幕段**：名称、颜色、敌人位置、**一次性**、**玩家出生点（可选）**、备注、**段级特殊动作 JSON**（`swap/knock/arena`，只导出不预览）、上移/下移/复制、时长/发射器数/同屏峰值。
 - **右栏 · 发射器**：环形、扇形、弹幕墙、锁定弹、弹雨、闪电、激光、重锤、轨迹；时间（起始/蓄力/持续/间隔）、布置、运动、表现、颜色。
   - **批量编辑**：勾选多个发射器后，点列表下方的「批量编辑」弹窗，勾选要改的字段统一写入；也能批量启用/停用、改颜色、删除。`全选` / 取消全选在发射器列表下方。
   - **复制 / 粘贴**：列表下方的「复制」把勾选的发射器（没勾就是当前选中的那个）放进剪贴板，「粘贴」把它们贴到当前这段弹幕里（跨段、跨敌人都行；剪贴板只在本页有效）。
@@ -90,18 +90,21 @@ node tools/sync-defaults.js --with-tests  # 连 test_*.gd 一起同步（默认�
 
 ![发射器批量编辑](docs/preview-emitter-batch.png)
 
-### 一次性弹幕与玩家出生点
+### 一次性弹幕、玩家出生点与敌人位置
 
 - **一次性**（右栏「弹幕信息」→ 一次性）：这一段在这场战斗里只放一次。
   - 放过之后它就不再出现在任何回合里；只要还有没放过的段，敌方回合就继续（回合里的普通段放完会回到这个回合的开头重播）。
   - 所有回合都只剩放过的一次性段时，敌方回合才结束（提示「它没新招了 —— 轮到你！」）。
   - 预览同样不循环：放完停在「已结束」，按 `R` 重播；「连播本敌人」按回合表走，放过的一次性段不会再出现。
   - 导出为段落里的 `"once": true`；导入时读回。
-- **玩家出生点**（右栏「弹幕信息」→ 玩家出生点）：这一段开始时玩家站的位置。
-  - 可以直接拖画面上的青色「出生」标记，或改 X / Y；取值夹在玩家活动区（x 40..600，y 50..320）。
-  - 勾上「启用」时默认取预览里玩家当前的位置；不启用（`null`）就沿用游戏原来的规矩（`player_reset` 送到远处 / `boss_swap` 原地不动）。
-  - 导出为段落里的 `"player_spawn": Vector2(x, y)`；导入时 `Vector2` 和 `[x, y]` 都收。
-  - 出生点离敌人不到 `reach_dist`（默认 36）时，一开场就算“冲到了”，导出时给一条警告。
+- **玩家出生点（可选）**：右栏「弹幕信息 → 玩家出生点」的 **「写入剧本」** 开关决定这一段是否指定玩家位置；默认关闭。
+  - 开启后：预览玩家从指定 X/Y 开始（重来 / 死亡复活也回这里），画布上有青色「出生 x,y」标记，可以直接拖动；左栏该段徽标显示「出生点 x,y」。X/Y 夹在玩家可活动范围 `PLAYER.minX/maxX/minY/maxY`。
+  - 导出 `.gd` / DATA JSON 时，只有开启的段会写 `"player_spawn": Vector2(x, y)`（在 `pos` / `once` 之后、`script` 之前）；游戏切到这一段时把玩家放到这里。
+  - 关闭时：不写 `player_spawn`，预览里玩家回到项目默认站位 `PLAYER.startX/Y`（120, 180），并由游戏自己的规则决定站位。关闭后坐标仍保留，方便再次开启。
+  - 导入 `.gd` 时，段落里有 `player_spawn`（`Vector2` 或数组写法）就自动开启并保留位置，二次导出稳定；没有该字段的段保持关闭。旧工程数据没有 `spawnOn` 字段但带合法 `playerSpawn` 时视为开启；显式 `spawnOn: false` 仍关闭。
+- **敌人位置**：右栏「敌人位置」始终写入段落里的 `"pos": Vector2(x, y)`（640×360 世界坐标，画布上可直接拖敌人）；与玩家出生点开关无关。
+
+![玩家出生点可选开关：勾选写入剧本后显示青色出生点并可拖动](docs/preview-spawn-toggle.png)
 
 ### 段名自动编号与双击改名
 
@@ -192,12 +195,12 @@ node tools/sync-defaults.js --with-tests  # 连 test_*.gd 一起同步（默认�
        "after_player_turn": "boss_swap",
        "field": "res://scenes/battle.tscn",
        "modules": [
-           {"pos": Vector2(520, 180), "once": true, "player_spawn": Vector2(120, 300), "script": [{"t": 0.4, "do": "wall", ...}]},
+           {"pos": Vector2(520, 180), "once": true, "script": [{"t": 0.4, "do": "wall", ...}]},
        ],
        "rounds": [[0]],
    }
    ```
-   有 `requires` 才会写 `requires`；`stats` 里的键会展开成顶层的 `"bullet_speed": 240` 等。`once` / `player_spawn` 只在勾了「一次性」/「玩家出生点」时才写，没勾的段落和以前一字不差。`rounds` 是回合表：每个子数组是一个回合，里面是要放的段号（从 0 开始），同一段可以出现在多个回合里；老文件里的 `routes` 还能读进来，导出时一律写成 `rounds`。
+   有 `requires` 才会写 `requires`；`stats` 里的键会展开成顶层的 `"bullet_speed": 240` 等。`once` 只在勾了「一次性」时才写；`player_spawn` 只在「玩家出生点 → 写入剧本」开启时才写（默认不写）。`rounds` 是回合表：每个子数组是一个回合，里面是要放的段号（从 0 开始），同一段可以出现在多个回合里；老文件里的 `routes` 还能读进来，导出时一律写成 `rounds`。
 2. **JSON · 当前敌人 DATA** —— 当前敌人的数据对象（`pos` 为 `[x, y]`，accent 为色值）。
 3. **JSON · 全部敌人 DATA** —— `{ "slime_a": {...}, ... }`，用于备份/对比。
 
@@ -205,6 +208,7 @@ node tools/sync-defaults.js --with-tests  # 连 test_*.gd 一起同步（默认�
 
 导入 `.gd` 时按文件里的敌人 ID 覆盖（没有就新增）；解析失败或遇到未知动作会在控制台/提示里说明：
 
+- 段落里的 `player_spawn`（`Vector2` / 数组）→ 「玩家出生点」开关自动开启并保留；没写就保持关闭
 - `aimed / fan / burst / ring / wall / snipe / rain / lightning / laser / hammer / path` → 可编辑发射器（laser/lightning/hammer/path 部分字段见上表）
 - `swap / knock / arena` → 段的「段级特殊动作 JSON」
 - 其他动词 → 警告并跳过
@@ -244,7 +248,7 @@ node test/cdp-check.js
 - 模拟内核 68 项；剧本解析/导入导出 33 项（含轨迹 / 重锤 / 闪电扩展字段的往返；老文件的 `routes` 仍能读入、导出时一律写成 `rounds`；同一段可以出现在多个回合里、空回合原样保留）。
 - 工程里 21 个 `scripts/enemies/*.gd` 全部能读入 → 导出 → 再读入，文本稳定、导入不跳动作、导出不报警告、顶层字段不丢（65 项）。
 - 工坊写死的游戏数值（场地、玩家移动 / 冲刺 / 无敌 / 击退 / 血量 / 冲刺次数、判定半径、激光 / 闪电 / 重锤时长、`enemy.gd` 的 `DEFAULTS`、数量上限）与游戏源码逐项一致（8 项）。
-- UI 自检 60 项：默认 5 只敌人的 ID / 血量 / 体型 / 段数；BOSS 导出 `.gd` 的 `requires` / `rounds` / 动作动词；改数值覆盖后预览速度 210→300；导入 `test_snipe` / `test_show` / `test_laser` / `test_lightning` 并原样导出（源文件没写颜色就不写 `color`，改过颜色才写）；批量删除弹幕段；回合编排的标题格式、回合内拖动、跨回合拖动、增删回合；发射器批量编辑 / 删除；弹幕墙新字段、数量上限按类型夹、敌人位置夹在 640×360 内、HUD 生命 20/20 + 3 个冲刺格；检视器改动按一次 Ctrl+Z 就撤销；恢复样张前的自动备份能用「恢复备份」拿回来；敌人下移；发射器复制 / 粘贴；换类型保留通用字段；新增 / 删除段后回合表段号同步；暂停时不重画、改了界面立刻重画；段名自动编号、双击行内改名（回车 / Esc / 清空回自动）、手动名不被自动编号覆盖、老工程迁移。全程无 console error、无未捕获异常、无 Log error。
+- UI 自检 58 项：默认 5 只敌人的 ID / 血量 / 体型 / 段数；BOSS 导出 `.gd` 的 `requires` / `rounds` / 动作动词；改数值覆盖后预览速度 210→300；导入 `test_snipe` / `test_show` / `test_laser` / `test_lightning` 并原样导出（源文件没写颜色就不写 `color`，改过颜色才写）；批量删除弹幕段；回合编排的标题格式、回合内拖动、跨回合拖动、增删回合；发射器批量编辑 / 删除；弹幕墙新字段、数量上限按类型夹、敌人位置夹在 640×360 内、HUD 生命 20/20 + 3 个冲刺格；检视器改动按一次 Ctrl+Z 就撤销；恢复样张前的自动备份能用「恢复备份」拿回来；敌人下移；发射器复制 / 粘贴；换类型保留通用字段；新增 / 删除段后回合表段号同步；暂停时不重画、改了界面立刻重画；段名自动编号、双击行内改名（回车 / Esc / 清空回自动）、手动名不被自动编号覆盖、老工程迁移；玩家出生点默认关闭且坐标框禁用，开启后把坐标改成 260,120 会同步徽标 / 工具提示 / 预览，导出写 `player_spawn`；关闭后回默认 120,180 且导出不再写。全程无 console error、无未捕获异常、无 Log error。
 - 工程侧新增的 `lightning` 动作在 Godot 4.7.2 headless 里实测：`test_lightning` 场景可加载，落雷命中扣 2 血（默认 `bullet_damage`）、电光结束自动清理；主场景 / 战斗调试场 / `--import` 退出码都是 0、无 SCRIPT ERROR。
 - 这些验证只读工程；`scripts/enemies/*.gd` 没有被本工具改写。
 
@@ -281,6 +285,7 @@ danmaku-studio/
   test/cdp-check.js       无头 Edge 界面验收
   docs/preview-main.png
   docs/preview-lightning.png
+  docs/preview-spawn-toggle.png
   docs/preview-emitter-batch.png
   docs/preview-script.png
 ```

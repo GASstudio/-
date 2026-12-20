@@ -313,15 +313,6 @@ const DanmakuScriptGen = (function () {
     if (Array.isArray(v) && v.length >= 2) return { x: Number(v[0]), y: Number(v[1]) };
     return null;
   }
-  /* 玩家出生点：Vector2 / [x, y] / {x, y} 都收（JSON 导出里是数组） */
-  function spawnFrom(v) {
-    const p = vecFrom(v);
-    if (p) return p;
-    if (v && typeof v === 'object' && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y))) {
-      return { x: Number(v.x), y: Number(v.y) };
-    }
-    return null;
-  }
   function dirAngle(dir) {
     let d = dir;
     if (d && typeof d === 'object' && d.__gd === 'Vector2') d = [d.x, d.y];
@@ -628,7 +619,9 @@ const DanmakuScriptGen = (function () {
         color: accent,
         boss: boss,
         once: mod.once === true,
-        playerSpawn: spawnFrom(mod.player_spawn),
+        /* 段落里写了 player_spawn 就在工坊里开启并保留；没写就关闭 */
+        spawnOn: mod.player_spawn != null,
+        playerSpawn: vecFrom(mod.player_spawn) || undefined,
         rawActions: rawActions,
         emitters: emitters
       }));
@@ -993,20 +986,25 @@ const DanmakuScriptGen = (function () {
     const accentHex = isHex(g.accent) ? g.accent : (isHex(encounter.theme) ? encounter.theme : accentForKind(kind));
     const modules = [];
     let actionCount = 0;
-    const reachDist = Number.isFinite(Number(g.stats && g.stats.reach_dist)) ? Number(g.stats.reach_dist) : 36;
     for (const p of encounter.patterns) {
       const acts = buildActions(p, target, warnings, p.name);
       const pos = toTarget(p.boss || D.BOSS, target);
-      const spawn = p.playerSpawn ? toTarget(p.playerSpawn, target) : null;
-      modules.push({ name: p.name, note: p.note || '', pos: pos, script: acts, once: p.once === true, spawn: spawn });
-      actionCount += acts.length;
-      /* 出生点贴在敌人脸上：一开场就算"冲到了"，这一段等于白给 */
-      if (spawn && Math.hypot(spawn.x - pos.x, spawn.y - pos.y) < reachDist) {
-        warnings.push({
-          level: 'warn',
-          text: (p.name || '弹幕') + '：玩家出生点离敌人不到 ' + reachDist + ' 像素，一开场就算"冲到了"'
-        });
+      let spawn = null;
+      if (p.spawnOn === true && p.playerSpawn) {
+        const sx = Number(p.playerSpawn.x);
+        const sy = Number(p.playerSpawn.y);
+        if (Number.isFinite(sx) && Number.isFinite(sy)) {
+          spawn = {
+            x: D.clamp(sx, D.PLAYER.minX, D.PLAYER.maxX),
+            y: D.clamp(sy, D.PLAYER.minY, D.PLAYER.maxY)
+          };
+        }
       }
+      modules.push({
+        name: p.name, note: p.note || '', pos: pos, script: acts,
+        once: p.once === true, spawnOn: spawn !== null, playerSpawn: spawn
+      });
+      actionCount += acts.length;
     }
     if (modules.length && modules.every(function (m) { return m.once; })) {
       warnings.push({ level: 'warn', text: id + '：所有段落都勾了"一次性"，放完之后这只敌人就没有弹幕了' });
@@ -1046,7 +1044,7 @@ const DanmakuScriptGen = (function () {
     data.modules = modules.map(function (m) {
       const out = { pos: { __gd: 'Vector2', x: m.pos.x, y: m.pos.y } };
       if (m.once) out.once = true;
-      if (m.spawn) out.player_spawn = { __gd: 'Vector2', x: m.spawn.x, y: m.spawn.y };
+      if (m.spawnOn && m.playerSpawn) out.player_spawn = { __gd: 'Vector2', x: m.playerSpawn.x, y: m.playerSpawn.y };
       out.script = m.script;
       return out;
     });
@@ -1151,7 +1149,9 @@ const DanmakuScriptGen = (function () {
       lines.push('\t\t{');
       lines.push('\t\t\t"pos": Vector2(' + m.pos.x + ', ' + m.pos.y + '),');
       if (m.once) lines.push('\t\t\t"once": true,');
-      if (m.spawn) lines.push('\t\t\t"player_spawn": Vector2(' + m.spawn.x + ', ' + m.spawn.y + '),');
+      if (m.spawnOn && m.playerSpawn) {
+        lines.push('\t\t\t"player_spawn": Vector2(' + fmtNum(m.playerSpawn.x) + ', ' + fmtNum(m.playerSpawn.y) + '),');
+      }
       lines.push('\t\t\t"script": [');
       for (const a of m.script) lines.push('\t\t\t\t' + fmtAction(a) + ',');
       lines.push('\t\t\t],');

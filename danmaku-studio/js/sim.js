@@ -211,22 +211,21 @@ const Danmaku = (function () {
     };
   }
 
-  /* 玩家出生点：数据里可能写成 {x,y} 或 [x,y]；夹进玩家活动范围并取整。
-   * 游戏里玩家坐标都是整数，夹一下免得填出墙外的点。 */
-  function normalizeSpawn(raw) {
+  /* 玩家出生点：夹在玩家活动范围内；没有合法坐标就返回 null（调用方按关闭 / 默认站位处理） */
+  function normalizePlayerSpawn(raw) {
     let x, y;
-    if (Array.isArray(raw) && raw.length >= 2) { x = Number(raw[0]); y = Number(raw[1]); }
+    if (Array.isArray(raw)) { x = Number(raw[0]); y = Number(raw[1]); }
     else if (raw && typeof raw === 'object') { x = Number(raw.x); y = Number(raw.y); }
     else return null;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-    return {
-      x: Math.round(clamp(x, PLAYER.minX, PLAYER.maxX)),
-      y: Math.round(clamp(y, PLAYER.minY, PLAYER.maxY))
-    };
+    return { x: clamp(x, PLAYER.minX, PLAYER.maxX), y: clamp(y, PLAYER.minY, PLAYER.maxY) };
   }
 
   function normalizePattern(p) {
     p = p || {};
+    const spawnCoords = normalizePlayerSpawn(p.playerSpawn);
+    /* 兼容旧数据：没有 spawnOn 字段但带着合法 playerSpawn 时视为开启；显式 false 仍关闭 */
+    const spawnOn = p.spawnOn === true || (p.spawnOn === undefined && !!spawnCoords);
     const rawBoss = p.boss && typeof p.boss === 'object' ? p.boss : {};
     const bx = Number(rawBoss.x);
     const by = Number(rawBoss.y);
@@ -243,8 +242,9 @@ const Danmaku = (function () {
       },
       /* 一次性：本场战斗只放一次，放过就不再出现在回合里 */
       once: p.once === true,
-      /* 这一段开始时玩家站的位置；null = 沿用游戏原来的规矩 */
-      playerSpawn: normalizeSpawn(p.playerSpawn),
+      /* 玩家出生点：只有勾选开关才参与预览并导出 player_spawn；关闭时保留坐标方便再次开启 */
+      spawnOn: spawnOn,
+      playerSpawn: spawnCoords || { x: PLAYER.startX, y: PLAYER.startY },
       rawActions: Array.isArray(p.rawActions) ? JSON.parse(JSON.stringify(p.rawActions)) : [],
       emitters: []
     };
@@ -449,12 +449,6 @@ const Danmaku = (function () {
     this.loop = !!v && !(this.pattern && this.pattern.once);
   };
 
-  /* 这一段开始时玩家站的位置；没设出生点就用游戏里的默认站位 */
-  Sim.prototype.spawnPoint = function () {
-    const sp = this.pattern && this.pattern.playerSpawn;
-    return sp ? { x: sp.x, y: sp.y } : { x: PLAYER.startX, y: PLAYER.startY };
-  };
-
   /* 编辑器中新增 / 删除 / 改类型后调用：保留已有发射器的计时，新发射器从当前时刻开始 */
   Sim.prototype.syncEmitters = function () {
     if (!this.pattern) return;
@@ -465,6 +459,13 @@ const Danmaku = (function () {
       if (old) { old.def = def; return old; }
       return { def: def, next: Math.max(0, this.ptime), shots: 0, lock: null, lockedFor: -1 };
     });
+  };
+
+  /* 本段玩家该从哪开始：开关打开用指定位置，否则回项目默认站位 */
+  Sim.prototype._playerSpawnPoint = function () {
+    const p = this.pattern;
+    const sp = p && p.spawnOn && p.playerSpawn ? normalizePlayerSpawn(p.playerSpawn) : null;
+    return sp || { x: PLAYER.startX, y: PLAYER.startY };
   };
 
   Sim.prototype.reset = function () {
@@ -482,9 +483,10 @@ const Danmaku = (function () {
     this.flash = 0;
     this.peak = 0;
     this.shots = 0;
-    const sp = this.spawnPoint();
-    this.player.x = sp.x;
-    this.player.y = sp.y;
+    /* 本段开启玩家出生点就按指定位置开始，否则回项目默认站位 */
+    const spawn = this._playerSpawnPoint();
+    this.player.x = spawn.x;
+    this.player.y = spawn.y;
     this.playerVel.x = 0;
     this.playerVel.y = 0;
     this.dashCount = PLAYER.dashCharges;
@@ -786,9 +788,10 @@ const Danmaku = (function () {
   Sim.prototype._die = function () {
     this.deaths += 1;
     this.hp = this.maxHp;
-    const sp = this.spawnPoint();
-    this.player.x = sp.x;
-    this.player.y = sp.y;
+    /* 死亡复活也回本段的玩家出生点（没开启就是项目默认站位） */
+    const spawn = this._playerSpawnPoint();
+    this.player.x = spawn.x;
+    this.player.y = spawn.y;
     this.invuln = 2.2;
     this.dashCount = PLAYER.dashCharges;
     this._dashTimer = 0;

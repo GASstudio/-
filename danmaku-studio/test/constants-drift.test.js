@@ -142,23 +142,21 @@ test('数量上限：enemy.gd 的 clampi、sim.js 的 LIMITS、app.js 的 COUNT_
   assert.deepStrictEqual(appMax, Object.assign({}, D.LIMITS), 'app.js 的 COUNT_MAX 和 sim.js 的 LIMITS 不一致');
 });
 
-test('一次性 / 出生点：工坊写的键和游戏读的键是同一套，贴脸阈值也一致', () => {
+test('一次性与玩家出生点：工坊写的 once / player_spawn 和游戏读的键一致（出生点由开关控制）', () => {
   const sgSrc = fs.readFileSync(path.join(root, 'js', 'scriptgen.js'), 'utf8');
   assert.ok(sgSrc.includes('"once": true'), '工坊导出没写 once');
-  assert.ok(sgSrc.includes('"player_spawn": Vector2('), '工坊导出没写 player_spawn');
-  /* enemy.gd 读这两个键，battle.gd 用它们 */
+  assert.ok(sgSrc.includes('"player_spawn": Vector2('), '工坊导出没写 player_spawn（开启玩家出生点时）');
+  assert.ok(sgSrc.includes('spawnOn'), '工坊没有把 player_spawn 绑定到开启开关');
+  /* enemy.gd 读 once，battle.gd 用它 */
   assert.ok(enemy.includes('"once"'), 'enemy.gd 没读 once');
-  assert.ok(enemy.includes('"player_spawn"'), 'enemy.gd 没读 player_spawn');
   assert.ok(/func module_once\(/.test(enemy), 'enemy.gd 没有 module_once');
-  assert.ok(/func module_has_spawn\(/.test(enemy), 'enemy.gd 没有 module_has_spawn');
-  assert.ok(/func module_spawn\(/.test(enemy), 'enemy.gd 没有 module_spawn');
   const battle = gameSrc('scripts/battle.gd');
   assert.ok(battle.includes('module_once'), 'battle.gd 没用一次性段落');
-  assert.ok(battle.includes('_apply_module_spawn'), 'battle.gd 没应用玩家出生点');
-  /* 工坊警告"出生点贴脸"用的阈值要和游戏的判定距离一致，否则警告会骗人 */
-  const m = /const reachDist = [^\n]*:\s*([\d.]+);/.exec(sgSrc);
-  assert.ok(m, 'scriptgen.js 里找不到 reachDist 默认值');
-  eq(Number(m[1]), gameNum('scripts/battle.gd', /const REACH_DIST := ([\d.]+)/, 'REACH_DIST'), '贴脸判定距离');
+  /* 游戏侧读取并应用 player_spawn；工坊用开关决定是否写进去 */
+  assert.ok(enemy.includes('"player_spawn"'), 'enemy.gd 没读 player_spawn');
+  assert.ok(/func module_has_spawn\(/.test(enemy), 'enemy.gd 没有 module_has_spawn');
+  assert.ok(/func module_spawn\(/.test(enemy), 'enemy.gd 没有 module_spawn');
+  assert.ok(battle.includes('module_has_spawn') && battle.includes('module_spawn'), 'battle.gd 没应用旧剧本的玩家出生点');
 });
 
 console.log('\n全部通过：' + passed + ' 项\n');

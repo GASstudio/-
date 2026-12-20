@@ -728,7 +728,7 @@ console.log('\n[5] 与当前工程 5 只正式敌人的对齐');
 test('默认数据对齐 5 只正式敌人（ID / 血量 / 模式 / 场地 / 回合 / 段数）', () => {
   const exp = [
     ['slime_a', '普通兵 · 甲', 'normal', 40, 'loop', 'boss_swap', 'res://scenes/battle.tscn', 3],
-    ['slime_b', '普通兵 · 乙', 'normal', 56, 'loop', 'player_reset', 'res://scenes/battle.tscn', 2],
+    ['slime_b', '普通兵 · 乙', 'normal', 56, 'loop', 'boss_swap', 'res://scenes/battle.tscn', 2],
     ['slime_c', '普通兵 · 丙', 'normal', 72, 'chase', 'boss_swap', 'res://scenes/battle_cover.tscn', 5],
     ['elite', '精英', 'elite', 90, 'chase', 'player_reset', 'res://scenes/battle_cover.tscn', 3],
     ['boss', 'BOSS', 'boss', 140, 'chase', 'player_reset', 'res://scenes/battle_boss.tscn', 3],
@@ -778,14 +778,14 @@ test('importEnemyFiles 能一次读回 5 个 .gd', () => {
   assert.strictEqual(r.encounters[4].patterns.length, 3);
 });
 
-test('扩展默认数据：轨迹 / 锁定弹 / once / player_spawn / rounds 在默认数据里存在且可导出', () => {
+test('扩展默认数据：轨迹 / 锁定弹 / once / rounds 在默认数据里存在且可导出；默认没有开启玩家出生点', () => {
   const slimeA = DATA.encounters[0];
   const built = SG.formatEnemyFile(slimeA, {});
   assert.ok(built.text.includes('"do": "fan"'));
   assert.ok(built.text.includes('"do": "path"'));
   assert.ok(built.text.includes('"do": "snipe"'));
   assert.ok(built.text.includes('"once": true'));
-  assert.ok(built.text.includes('"player_spawn": Vector2(543, 187)'));
+  assert.ok(!built.text.includes('player_spawn'), '默认数据没有开启玩家出生点，不该导出 player_spawn');
   assert.ok(built.text.includes('"rounds": [[0, 1], [2]]'));
   const bossBuilt = SG.formatEnemyFile(DATA.encounters[4], {});
   assert.ok(bossBuilt.text.includes('"do": "burst"'));
@@ -795,27 +795,27 @@ test('扩展默认数据：轨迹 / 锁定弹 / once / player_spawn / rounds 在
   assert.ok(built.text.includes('"speed": 140'));
 });
 
-console.log('\n[6] 一次性弹幕与玩家出生点');
+console.log('\n[6] 一次性弹幕与玩家位置');
 
-test('导出：勾了才写 once / player_spawn，没勾的段一个字都不多', () => {
+test('导出：勾了才写 once；玩家出生点开启才写 player_spawn，关闭不写', () => {
   const enc = makeEnc({}, [
-    { name: '开场', once: true, playerSpawn: { x: 120, y: 300 } },
-    { name: '常规' }
+    { name: '开场', once: true, spawnOn: true, playerSpawn: { x: 120, y: 300 } },
+    { name: '常规', spawnOn: false, playerSpawn: { x: 9999, y: -50 } }
   ]);
   const r = SG.formatEnemyFile(enc, {});
   assert.strictEqual(r.text.split('"once": true').length - 1, 1);
-  assert.strictEqual(r.text.split('"player_spawn"').length - 1, 1);
-  assert.ok(r.text.includes('"player_spawn": Vector2(120, 300)'));
+  assert.strictEqual(r.text.split('player_spawn').length - 1, 1, '只应写开启的那一段');
+  assert.ok(r.text.includes('"player_spawn": Vector2(120, 300),'), '开启的段应写 player_spawn');
+  assert.strictEqual(r.data.modules[0].player_spawn.__gd, 'Vector2');
+  assert.strictEqual(r.data.modules[0].player_spawn.x, 120);
+  assert.strictEqual(r.data.modules[0].player_spawn.y, 300);
+  assert.ok(!('player_spawn' in r.data.modules[1]), '关闭的段不该写 player_spawn');
   assert.strictEqual(r.data.modules[0].once, true);
   assert.strictEqual(r.data.modules[1].once, undefined);
-  assert.strictEqual(r.data.modules[1].player_spawn, undefined);
   assert.strictEqual(r.warnings.length, 0);
-  /* 越界出生点夹在玩家活动盒里，不会导出到场地外 */
-  const wild = makeEnc({}, [{ name: '越界', playerSpawn: { x: 9999, y: -50 } }]);
-  assert.ok(SG.formatEnemyFile(wild, {}).text.includes('"player_spawn": Vector2(600, 50)'));
 });
 
-test('导入：once / player_spawn（Vector2、数组、false）都读得回来，二次导出稳定', () => {
+test('导入：once 读回；player_spawn（Vector2 / 数组）读回并自动开启，再次导出稳定', () => {
   const gd = `extends RefCounted
 const DATA := {
 	"name": "一次性测试",
@@ -845,31 +845,27 @@ const DATA := {
 `;
   const enc = SG.encounterFromData(SG.parseEnemyFile(gd), 'once_demo');
   assert.strictEqual(enc.patterns[0].once, true);
-  deq(enc.patterns[0].playerSpawn, { x: 120, y: 300 });
+  assert.strictEqual(enc.patterns[0].spawnOn, true);
+  assert.strictEqual(enc.patterns[0].playerSpawn.x, 120);
+  assert.strictEqual(enc.patterns[0].playerSpawn.y, 300);
   assert.strictEqual(enc.patterns[1].once, false);
-  deq(enc.patterns[1].playerSpawn, { x: 400, y: 90 });
+  assert.strictEqual(enc.patterns[1].spawnOn, true);
+  assert.strictEqual(enc.patterns[1].playerSpawn.x, 400);
+  assert.strictEqual(enc.patterns[1].playerSpawn.y, 90);
   assert.strictEqual(enc.patterns[2].once, false);
-  assert.strictEqual(enc.patterns[2].playerSpawn, null);
+  assert.strictEqual(enc.patterns[2].spawnOn, false, '没写 player_spawn 的段保持关闭');
+  assert.ok(!(enc.importWarnings || []).some(w => /player_spawn|出生点/.test(w.text)), '导入 player_spawn 不该产生警告');
   const out = SG.formatEnemyFile(enc, {});
   assert.ok(out.text.includes('"once": true'));
-  assert.ok(out.text.includes('"player_spawn": Vector2(120, 300)'));
-  assert.ok(out.text.includes('"player_spawn": Vector2(400, 90)'));
+  assert.strictEqual(out.text.split('player_spawn').length - 1, 2, '两段带 player_spawn 的都应导出');
+  assert.ok(out.text.includes('"player_spawn": Vector2(120, 300),'), 'Vector2 写法要保留');
+  assert.ok(out.text.includes('"player_spawn": Vector2(400, 90),'), '数组写法读回后导成 Vector2');
   assert.strictEqual(out.text.split('"once"').length - 1, 1, '"once": false 不该写出去');
   const again = SG.encounterFromData(SG.parseEnemyFile(out.text), 'once_demo');
   assert.strictEqual(SG.formatEnemyFile(again, {}).text, out.text, '二次导出应完全一致');
 });
 
-test('出生点贴脸会警告（reach_dist 可覆盖）；所有段都一次性也会警告', () => {
-  const near = makeEnc({}, [{ name: '贴脸', playerSpawn: { x: 450, y: 320 } }]);
-  const r = SG.formatEnemyFile(near, {});
-  assert.ok(r.warnings.some(w => w.level === 'warn' && w.text.includes('冲到了')));
-
-  const safe = makeEnc({}, [{ name: '安全', playerSpawn: { x: 120, y: 300 } }]);
-  assert.strictEqual(SG.formatEnemyFile(safe, {}).warnings.length, 0);
-
-  const tuned = makeEnc({ stats: { reach_dist: 400 } }, [{ name: '远', playerSpawn: { x: 120, y: 300 } }]);
-  assert.ok(SG.formatEnemyFile(tuned, {}).warnings.some(w => w.text.includes('400')));
-
+test('一次性警告：所有段都一次性会警告；只有一部分一次性不警告', () => {
   const allOnce = makeEnc({}, [{ name: '开场', once: true }, { name: '收尾', once: true }]);
   const r2 = SG.formatEnemyFile(allOnce, {});
   assert.ok(r2.warnings.some(w => w.text.includes('没有弹幕了')));
@@ -878,11 +874,15 @@ test('出生点贴脸会警告（reach_dist 可覆盖）；所有段都一次性
   assert.strictEqual(SG.formatEnemyFile(mixed, {}).warnings.length, 0);
 });
 
-test('JSON 输出也带 once / player_spawn（出生点是数组）', () => {
-  const enc = makeEnc({}, [{ name: '开场', once: true, playerSpawn: { x: 120, y: 300 } }]);
+test('JSON 输出：带 once 和开启的 player_spawn，关闭的不写', () => {
+  const enc = makeEnc({}, [
+    { name: '开场', once: true, spawnOn: true, playerSpawn: { x: 120, y: 300 } },
+    { name: '关闭', spawnOn: false, playerSpawn: { x: 400, y: 90 } }
+  ]);
   const obj = JSON.parse(SG.formatDataJson(enc, {}).text);
   assert.strictEqual(obj.modules[0].once, true);
-  deq(obj.modules[0].player_spawn, [120, 300]);
+  assert.deepStrictEqual(obj.modules[0].player_spawn, [120, 300], 'DATA JSON 里开启的段应有 player_spawn');
+  assert.ok(!('player_spawn' in obj.modules[1]), '关闭的段不该有 player_spawn');
 });
 
 console.log('\n全部通过：' + passed + ' 项\n');

@@ -44,6 +44,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_slime_a_1",
           "name": "第 1 段",
+          "nameLocked": false,
           "note": "",
           "color": "#e64d4d",
           "boss": {
@@ -51,7 +52,11 @@ const DEFAULT_DATA = {
             "y": 180
           },
           "once": true,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {
@@ -153,6 +158,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_slime_a_2",
           "name": "第 2 段",
+          "nameLocked": false,
           "note": "",
           "color": "#e64d4d",
           "boss": {
@@ -160,7 +166,11 @@ const DEFAULT_DATA = {
             "y": 180
           },
           "once": false,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {
@@ -7584,6 +7594,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_slime_a_3",
           "name": "第 3 段",
+          "nameLocked": false,
           "note": "导入自 slime_a 的第 2 段",
           "color": "#e64d4d",
           "boss": {
@@ -7591,9 +7602,10 @@ const DEFAULT_DATA = {
             "y": 57
           },
           "once": false,
+          "spawnOn": false,
           "playerSpawn": {
-            "x": 543,
-            "y": 187
+            "x": 120,
+            "y": 180
           },
           "rawActions": [],
           "emitters": [
@@ -7667,7 +7679,7 @@ const DEFAULT_DATA = {
         },
         "hp": 56,
         "mode": "loop",
-        "afterPlayerTurn": "player_reset",
+        "afterPlayerTurn": "boss_swap",
         "field": "res://scenes/battle.tscn",
         "requires": [],
         "rounds": [
@@ -7684,6 +7696,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_slime_b_1",
           "name": "第 1 段",
+          "nameLocked": false,
           "note": "导入自 slime_b 的第 1 段",
           "color": "#59a6f2",
           "boss": {
@@ -7691,7 +7704,11 @@ const DEFAULT_DATA = {
             "y": 180
           },
           "once": false,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {
@@ -7842,6 +7859,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_slime_b_2",
           "name": "第 2 段",
+          "nameLocked": false,
           "note": "导入自 slime_b 的第 2 段",
           "color": "#59a6f2",
           "boss": {
@@ -7849,7 +7867,11 @@ const DEFAULT_DATA = {
             "y": 240
           },
           "once": false,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {
@@ -8132,6 +8154,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_slime_c_1",
           "name": "第 1 段",
+          "nameLocked": false,
           "note": "导入自 slime_c 的第 1 段",
           "color": "#66d980",
           "boss": {
@@ -8139,7 +8162,11 @@ const DEFAULT_DATA = {
             "y": 180
           },
           "once": true,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {
@@ -8290,6 +8317,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_slime_c_2",
           "name": "第 2 段",
+          "nameLocked": false,
           "note": "",
           "color": "#66d980",
           "boss": {
@@ -8297,7 +8325,11 @@ const DEFAULT_DATA = {
             "y": 180
           },
           "once": false,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {
@@ -9605,6 +9637,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_slime_c_3",
           "name": "第 3 段",
+          "nameLocked": false,
           "note": "导入自 slime_c 的第 2 段",
           "color": "#66d980",
           "boss": {
@@ -9612,7 +9645,11 @@ const DEFAULT_DATA = {
             "y": 180
           },
           "once": true,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {
@@ -9765,6 +9802,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_slime_c_4",
           "name": "第 4 段",
+          "nameLocked": false,
           "note": "导入自 slime_c 的第 3 段",
           "color": "#66d980",
           "boss": {
@@ -9772,7 +9810,11 @@ const DEFAULT_DATA = {
             "y": 174
           },
           "once": false,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {
@@ -13236,6 +13278,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_slime_c_5",
           "name": "第 5 段",
+          "nameLocked": false,
           "note": "",
           "color": "#66d980",
           "boss": {
@@ -13243,9 +13286,10 @@ const DEFAULT_DATA = {
             "y": 180
           },
           "once": true,
+          "spawnOn": false,
           "playerSpawn": {
-            "x": 597,
-            "y": 177
+            "x": 120,
+            "y": 180
           },
           "rawActions": [],
           "emitters": [
@@ -13357,6 +13401,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_elite_1",
           "name": "第 1 段",
+          "nameLocked": false,
           "note": "",
           "color": "#f2bf40",
           "boss": {
@@ -13364,7 +13409,11 @@ const DEFAULT_DATA = {
             "y": 180
           },
           "once": false,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {
@@ -13517,6 +13566,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_elite_2",
           "name": "第 2 段",
+          "nameLocked": false,
           "note": "",
           "color": "#f2bf40",
           "boss": {
@@ -13524,7 +13574,11 @@ const DEFAULT_DATA = {
             "y": 200
           },
           "once": false,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {
@@ -13677,6 +13731,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_elite_3",
           "name": "第 3 段",
+          "nameLocked": false,
           "note": "",
           "color": "#f2bf40",
           "boss": {
@@ -13684,7 +13739,11 @@ const DEFAULT_DATA = {
             "y": 90
           },
           "once": false,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {
@@ -13837,6 +13896,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_boss_1",
           "name": "第 1 段",
+          "nameLocked": false,
           "note": "",
           "color": "#bf73ff",
           "boss": {
@@ -13844,7 +13904,11 @@ const DEFAULT_DATA = {
             "y": 180
           },
           "once": false,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {
@@ -14093,6 +14157,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_boss_2",
           "name": "第 2 段",
+          "nameLocked": false,
           "note": "",
           "color": "#bf73ff",
           "boss": {
@@ -14100,7 +14165,11 @@ const DEFAULT_DATA = {
             "y": 240
           },
           "once": false,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {
@@ -14302,6 +14371,7 @@ const DEFAULT_DATA = {
         {
           "id": "pat_boss_3",
           "name": "第 3 段",
+          "nameLocked": false,
           "note": "",
           "color": "#bf73ff",
           "boss": {
@@ -14309,7 +14379,11 @@ const DEFAULT_DATA = {
             "y": 90
           },
           "once": false,
-          "playerSpawn": null,
+          "spawnOn": false,
+          "playerSpawn": {
+            "x": 120,
+            "y": 180
+          },
           "rawActions": [],
           "emitters": [
             {

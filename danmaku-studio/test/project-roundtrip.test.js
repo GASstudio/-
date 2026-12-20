@@ -48,6 +48,9 @@ for (const f of files) {
   test(id + '：读入 → 导出 → 再读入，文本稳定', () => {
     const enc = SG.encounterFromData(SG.parseEnemyFile(text), id);
     const first = SG.formatEnemyFile(enc, {});
+    const srcSpawns = (text.match(/player_spawn/g) || []).length;
+    const outSpawns = (first.text.match(/player_spawn/g) || []).length;
+    assert.strictEqual(outSpawns, srcSpawns, 'player_spawn 数量应与源文件一致（有就保留、没有就不写）');
     const second = SG.formatEnemyFile(SG.encounterFromData(SG.parseEnemyFile(first.text), id), {});
     assert.strictEqual(second.text, first.text, '第二遍导出和第一遍不一样');
   });
@@ -68,7 +71,7 @@ for (const f of files) {
   });
 }
 
-test('合成的一次性 / 出生点敌人文件：读入 → 导出 → 再读入，文本稳定且段级字段不丢', () => {
+test('合成的一次性敌人文件：读入 → 导出 → 再读入，文本稳定、once 保留、开启的 player_spawn 保留', () => {
   const text = `extends RefCounted
 const DATA := {
 	"name": "合成一次性",
@@ -99,10 +102,12 @@ const DATA := {
   assert.strictEqual(second.text, first.text, '第二遍导出和第一遍不一样');
   const out = SG.parseEnemyFile(first.text);
   assert.strictEqual(out.modules[0].once, true);
+  assert.strictEqual(out.modules[0].player_spawn.__gd, 'Vector2');
   assert.strictEqual(out.modules[0].player_spawn.x, 120);
   assert.strictEqual(out.modules[0].player_spawn.y, 300);
   assert.strictEqual(out.modules[1].once, undefined, '没勾一次性的段不该被写上 once');
-  assert.strictEqual(out.modules[1].player_spawn, undefined, '没设出生点的段不该被写上 player_spawn');
+  assert.strictEqual(out.modules[1].player_spawn, undefined);
+  assert.ok(first.text.includes('"player_spawn": Vector2(120, 300),'), '开启的段应保留 player_spawn');
   deq((first.warnings || []).map((w) => w.text), [], '导出时有警告');
 });
 

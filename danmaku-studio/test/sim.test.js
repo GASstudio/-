@@ -730,24 +730,39 @@ test('2000 发子弹 2 秒模拟 < 300ms', () => {
   assert.ok(ms < 300, '太慢: ' + ms + 'ms');
 });
 
-console.log('\n[8] 一次性弹幕与玩家出生点');
-test('normalizePattern：once / playerSpawn 有默认值，脏数据会被修好', () => {
+console.log('\n[8] 一次性弹幕与玩家位置');
+test('normalizePattern：once 默认关闭；玩家出生点开关 / 坐标保留并夹在玩家活动范围', () => {
   const p = D.normalizePattern({ name: 'x', emitters: [] });
   assert.strictEqual(p.once, false);
-  assert.strictEqual(p.playerSpawn, null);
+  assert.strictEqual(p.spawnOn, false, '新段默认不开启玩家出生点');
+  assert.strictEqual(p.playerSpawn.x, D.PLAYER.startX);
+  assert.strictEqual(p.playerSpawn.y, D.PLAYER.startY);
 
-  const q = D.normalizePattern({ name: 'y', once: 'yes', playerSpawn: { x: 'abc', y: 10 }, emitters: [] });
+  const q = D.normalizePattern({ name: 'y', once: 'yes', spawnOn: true, playerSpawn: { x: 480, y: 90 }, emitters: [] });
   assert.strictEqual(q.once, false, 'once 只认 true');
-  assert.strictEqual(q.playerSpawn, null, '坐标不是数字就当没写');
+  assert.strictEqual(q.spawnOn, true);
+  assert.strictEqual(q.playerSpawn.x, 480);
+  assert.strictEqual(q.playerSpawn.y, 90);
 
+  /* 旧数据兼容：没有 spawnOn 字段但带合法 playerSpawn 时视为开启；数组写法也认 */
   const r = D.normalizePattern({ name: 'z', once: true, playerSpawn: [123.6, 9999], emitters: [] });
   assert.strictEqual(r.once, true);
-  deq(r.playerSpawn, { x: 124, y: D.PLAYER.maxY }, '出生点取整并夹进玩家活动区');
+  assert.strictEqual(r.spawnOn, true);
+  assert.strictEqual(r.playerSpawn.x, 123.6);
+  assert.strictEqual(r.playerSpawn.y, D.PLAYER.maxY);
+
+  /* 显式关闭时保留坐标，方便再次开启，但不生效 */
+  const off = D.normalizePattern({ name: 'w', spawnOn: false, playerSpawn: { x: 480, y: 90 }, emitters: [] });
+  assert.strictEqual(off.spawnOn, false);
+  assert.strictEqual(off.playerSpawn.x, 480);
 });
 
-test('出生点：开局和死亡复活都站到这一段的位置', () => {
+test('玩家出生点开启：开局 / 重来 / 死亡复活都用指定位置', () => {
+  /* 项目默认站位：PLAYER.startX/Y = 120, 180 */
+  assert.strictEqual(D.PLAYER.startX, 120);
+  assert.strictEqual(D.PLAYER.startY, 180);
   const p = D.normalizePattern({
-    name: 'spawn', playerSpawn: { x: 480, y: 90 },
+    name: 'spawn', spawnOn: true, playerSpawn: { x: 480, y: 90 },
     emitters: [{ type: 'ring', count: 4, interval: 1, duration: 2, speed: 60 }]
   });
   const sim = new D.Sim({ seed: 3 });
@@ -761,7 +776,7 @@ test('出生点：开局和死亡复活都站到这一段的位置', () => {
   assert.strictEqual(sim.player.x, 480);
   assert.strictEqual(sim.player.y, 90);
 
-  /* 被打死回出生点，不回默认站位 */
+  /* 被打死也回本段指定位置 */
   sim.god = false;
   sim.player.x = 100;
   sim.player.y = 300;
@@ -774,9 +789,15 @@ test('出生点：开局和死亡复活都站到这一段的位置', () => {
   assert.strictEqual(sim.player.y, 90);
 });
 
-test('没写出生点就用游戏里的默认站位', () => {
+test('没写玩家位置的普通段落 / 关闭开关的段落都用默认站位', () => {
   const sim = new D.Sim({ seed: 3 });
   sim.load(D.normalizePattern({ name: 'nospawn', emitters: [] }), { loop: false });
+  assert.strictEqual(sim.player.x, D.PLAYER.startX);
+  assert.strictEqual(sim.player.y, D.PLAYER.startY);
+
+  sim.load(D.normalizePattern({
+    name: 'spawn-off', spawnOn: false, playerSpawn: { x: 480, y: 90 }, emitters: []
+  }), { loop: false });
   assert.strictEqual(sim.player.x, D.PLAYER.startX);
   assert.strictEqual(sim.player.y, D.PLAYER.startY);
 });

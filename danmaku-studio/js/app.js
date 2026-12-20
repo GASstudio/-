@@ -52,19 +52,6 @@
   const BOSS_MIN = 20;
   const BOSS_MAX_X = D.ARENA.w - 20;
   const BOSS_MAX_Y = D.ARENA.h - 20;
-  /* 玩家出生点的取值范围：sim.normalizeSpawn 夹的就是玩家活动范围，界面要跟着同一份 */
-  const SPAWN_MIN_X = D.PLAYER.minX;
-  const SPAWN_MAX_X = D.PLAYER.maxX;
-  const SPAWN_MIN_Y = D.PLAYER.minY;
-  const SPAWN_MAX_Y = D.PLAYER.maxY;
-
-  function clampSpawn(x, y) {
-    return {
-      x: Math.round(clamp(Number(x) || 0, SPAWN_MIN_X, SPAWN_MAX_X)),
-      y: Math.round(clamp(Number(y) || 0, SPAWN_MIN_Y, SPAWN_MAX_Y))
-    };
-  }
-
   /* 换发射器类型时能原样带过去的字段：类型不支持的带过去只会让导出多一条警告 */
   const TYPE_NO_COUNT = { snipe: true, hammer: true };
   const TYPE_NO_SPEED = { lightning: true, hammer: true, laser: true };
@@ -470,16 +457,15 @@
     const em = curEm();
     const p = curPat();
     const dragBoss = '拖动敌人改位置';
+    const spawnHint = (p && p.spawnOn) ? ' · 拖青色出生点改玩家位置' : '';
     if (state.tool === 'draw') {
       hint.textContent = state.redrawId
         ? '在画布上重画这条轨迹 · Esc 取消'
         : '按住左键在画布上画一条线，松手生成轨迹弹 · Esc 取消';
     } else if (em && em.type === 'path') {
-      hint.textContent = '拖动白点改轨迹 · Alt+点击删点 · ' + dragBoss +
-        (p && p.playerSpawn ? ' · 拖青色标记改玩家出生点' : '');
+      hint.textContent = '拖动白点改轨迹 · Alt+点击删点 · ' + dragBoss + spawnHint;
     } else {
-      hint.textContent = dragBoss + ' · 选中发射器可拖角度手柄' +
-        (p && p.playerSpawn ? ' · 拖青色标记改玩家出生点' : '');
+      hint.textContent = dragBoss + ' · 选中发射器可拖角度手柄' + spawnHint;
     }
   }
 
@@ -587,7 +573,7 @@
       '<span class="pat-main"><b title="双击改名（手动改过的段名不会再被自动编号）">' + esc(p.name) + '</b>' +
       '<small>' + p.emitters.length + ' 发射器 · ' + durText(p) +
       (p.once ? ' · 一次性' : '') +
-      (p.playerSpawn ? ' · 出生点 ' + Math.round(p.playerSpawn.x) + ',' + Math.round(p.playerSpawn.y) : '') +
+      (p.spawnOn ? ' · 出生点 ' + Math.round(p.playerSpawn.x) + ',' + Math.round(p.playerSpawn.y) : '') +
       '</small></span>' +
       '<span class="pat-actions">' +
       (loose ? '' :
@@ -911,14 +897,12 @@
       '<button class="mini" data-boss-act="center" title="敌人居中">⌖</button></div>' +
       '<div class="f-row"><span class="f-label">一次性</span>' +
       '<label class="switch"><input type="checkbox" id="patOnce"' + (p.once ? ' checked' : '') + '><span>本场只放一次，放过就不再出现</span></label></div>' +
-      '<div class="f-row"><span class="f-label">玩家出生点</span>' +
-      '<label class="switch"><input type="checkbox" id="spawnOn"' + (p.playerSpawn ? ' checked' : '') + '><span>启用</span></label>' +
-      '<input class="posnum" type="number" id="spawnX" min="' + SPAWN_MIN_X + '" max="' + SPAWN_MAX_X + '" step="1" value="' +
-      (p.playerSpawn ? Math.round(p.playerSpawn.x) : D.PLAYER.startX) + '" title="玩家出生点 X"' + (p.playerSpawn ? '' : ' disabled') + '>' +
-      '<input class="posnum" type="number" id="spawnY" min="' + SPAWN_MIN_Y + '" max="' + SPAWN_MAX_Y + '" step="1" value="' +
-      (p.playerSpawn ? Math.round(p.playerSpawn.y) : D.PLAYER.startY) + '" title="玩家出生点 Y"' + (p.playerSpawn ? '' : ' disabled') + '></div>' +
+      '<div class="f-row" title="开启后在预览中生效，并在导出时写入 player_spawn"><span class="f-label">玩家出生点</span>' +
+      '<label class="switch"><input type="checkbox" id="spawnOn"' + (p.spawnOn ? ' checked' : '') + '><span>写入剧本</span></label>' +
+      '<input class="posnum" type="number" id="spawnX" min="' + D.PLAYER.minX + '" max="' + D.PLAYER.maxX + '" step="1" value="' + Math.round(p.playerSpawn.x) + '"' + (p.spawnOn ? '' : ' disabled') + ' title="玩家出生点 X">' +
+      '<input class="posnum" type="number" id="spawnY" min="' + D.PLAYER.minY + '" max="' + D.PLAYER.maxY + '" step="1" value="' + Math.round(p.playerSpawn.y) + '"' + (p.spawnOn ? '' : ' disabled') + ' title="玩家出生点 Y"></div>' +
       '<div class="tiny-note">一次性：这场战斗里只放一次，放完就不再出现在回合里，预览里也不循环。' +
-      '出生点：这一段开始时玩家站的位置（可以直接拖画面上的青色标记）；不启用就沿用游戏原来的规矩。</div>' +
+      '玩家出生点：勾选「写入剧本」后本段才开启，导出时写 <code>player_spawn</code>（游戏切到这一段时把玩家放到这里）；不勾选就不写，玩家位置按游戏自己的规则。预览里开启后会显示青色出生标记，可直接拖动。</div>' +
       '<div class="f-row"><span class="f-label">备注</span><textarea class="grow" id="patNote" rows="2" placeholder="设计意图 / 躲避提示">' + esc(p.note) + '</textarea></div>' +
       '<div class="group-label">段级特殊动作（JSON，不参与预览）</div>' +
       '<textarea class="em-extra" id="patRaw" rows="2" spellcheck="false" placeholder=\'[{"t": 0.2, "do": "arena", "w": 460, "h": 250}]\'>' +
@@ -1138,18 +1122,16 @@
       return;
     }
 
-    const em = curEm();
-    const distBoss = Math.hypot(pos.x - boss.x, pos.y - boss.y);
-
-    /* 出生点标记比敌人的判定圈小得多：两者重叠时先抢标记，敌人还能从圈里别处拖 */
-    const sp = p.playerSpawn;
-    if (sp && Math.hypot(pos.x - sp.x, pos.y - sp.y) < 15) {
+    if (p.spawnOn && p.playerSpawn && Math.hypot(pos.x - p.playerSpawn.x, pos.y - p.playerSpawn.y) < 20) {
       ev.preventDefault();
       snapshot();
-      state.drag = { kind: 'spawn', offX: pos.x - sp.x, offY: pos.y - sp.y };
+      state.drag = { kind: 'spawn', offX: pos.x - p.playerSpawn.x, offY: pos.y - p.playerSpawn.y };
       $('#stageCanvas').style.cursor = 'grabbing';
       return;
     }
+
+    const em = curEm();
+    const distBoss = Math.hypot(pos.x - boss.x, pos.y - boss.y);
 
     if (em && em.type === 'path') {
       const hit = nearestPathPoint(em, pos);
@@ -1222,14 +1204,14 @@
     }
 
     if (state.drag.kind === 'spawn') {
-      const sp = clampSpawn(pos.x - state.drag.offX, pos.y - state.drag.offY);
-      p.playerSpawn = sp;
-      sim.player.x = sp.x;
-      sim.player.y = sp.y;
+      const nx = Math.round(clamp(pos.x - state.drag.offX, D.PLAYER.minX, D.PLAYER.maxX));
+      const ny = Math.round(clamp(pos.y - state.drag.offY, D.PLAYER.minY, D.PLAYER.maxY));
+      p.playerSpawn = { x: nx, y: ny };
+      syncPlayerToSpawnPoint();
       const sx = $('#spawnX');
       const sy = $('#spawnY');
-      if (sx) sx.value = sp.x;
-      if (sy) sy.value = sp.y;
+      if (sx) sx.value = nx;
+      if (sy) sy.value = ny;
       markDirty();
       return;
     }
@@ -1270,9 +1252,15 @@
     state.drag = null;
     if (kind === 'draw') { finishStroke(); return; }
     if (kind === 'point') { state.pathActive = -1; return; }
-    if (kind === 'boss' || kind === 'spawn') {
+    if (kind === 'boss') {
       const canvas = $('#stageCanvas');
       canvas.style.cursor = state.tool === 'draw' ? 'crosshair' : 'default';
+      return;
+    }
+    if (kind === 'spawn') {
+      const canvas = $('#stageCanvas');
+      canvas.style.cursor = state.tool === 'draw' ? 'crosshair' : 'default';
+      renderPatternList();
     }
   }
 
@@ -2028,6 +2016,17 @@
 
   /* ---------------- 检视器事件 ---------------- */
 
+  /* 把预览里的玩家放回当前段的出生点；段没开启就回项目默认站位 */
+  function syncPlayerToSpawnPoint() {
+    const p = curPat();
+    if (!p || !sim) return;
+    const pt = p.spawnOn && p.playerSpawn ? p.playerSpawn : { x: D.PLAYER.startX, y: D.PLAYER.startY };
+    sim.player.x = clamp(pt.x, D.PLAYER.minX, D.PLAYER.maxX);
+    sim.player.y = clamp(pt.y, D.PLAYER.minY, D.PLAYER.maxY);
+    if (sim.playerVel) { sim.playerVel.x = 0; sim.playerVel.y = 0; }
+    if (sim._knock) sim._knock.t = 0;
+  }
+
   function setEmitterNumber(key, value, source) {
     const e = curEm();
     if (!e) return;
@@ -2093,12 +2092,13 @@
     }
     if (t.id === 'spawnX' || t.id === 'spawnY') {
       const p = curPat();
-      if (!p.playerSpawn) return;
       const v = Number(t.value);
       if (!Number.isFinite(v)) return;
-      p.playerSpawn = t.id === 'spawnX' ? clampSpawn(v, p.playerSpawn.y) : clampSpawn(p.playerSpawn.x, v);
-      sim.player.x = p.playerSpawn.x;
-      sim.player.y = p.playerSpawn.y;
+      const nx = t.id === 'spawnX' ? clamp(v, D.PLAYER.minX, D.PLAYER.maxX) : p.playerSpawn.x;
+      const ny = t.id === 'spawnY' ? clamp(v, D.PLAYER.minY, D.PLAYER.maxY) : p.playerSpawn.y;
+      p.playerSpawn = { x: nx, y: ny };
+      if (p.spawnOn) syncPlayerToSpawnPoint();
+      renderPatternList();
       markDirty();
       return;
     }
@@ -2214,26 +2214,14 @@
     }
     if (t.id === 'spawnOn') {
       const p = curPat();
-      /* 勾上时默认取预览里玩家现在的位置：先把人挪到位再勾，省得从头拖 */
-      p.playerSpawn = t.checked ? clampSpawn(sim.player.x, sim.player.y) : null;
-      loadSim();
-      renderInspector(true);
+      p.spawnOn = !!t.checked;
+      const sx = $('#spawnX');
+      const sy = $('#spawnY');
+      if (sx) sx.disabled = !p.spawnOn;
+      if (sy) sy.disabled = !p.spawnOn;
+      syncPlayerToSpawnPoint();
       renderPatternList();
       updateToolHint();
-      markDirty();
-      return;
-    }
-    if (t.id === 'spawnX' || t.id === 'spawnY') {
-      const p = curPat();
-      if (!p.playerSpawn) return;
-      const v = Number(t.value);
-      const nx = (t.id === 'spawnX' && Number.isFinite(v)) ? v : p.playerSpawn.x;
-      const ny = (t.id === 'spawnY' && Number.isFinite(v)) ? v : p.playerSpawn.y;
-      p.playerSpawn = clampSpawn(nx, ny);
-      t.value = t.id === 'spawnX' ? p.playerSpawn.x : p.playerSpawn.y;
-      sim.player.x = p.playerSpawn.x;
-      sim.player.y = p.playerSpawn.y;
-      renderPatternList();
       markDirty();
       return;
     }
@@ -3257,7 +3245,7 @@
         drawDirty = false;
         lastDraw = now;
         const em = curEm();
-        const pat = curPat();
+        const patNow = curPat();
         const pathEmitter = (em && em.type === 'path' && state.tool !== 'draw') ? em : null;
         const angleEmitter = state.tool === 'move' ? angleEmitterFor(em) : null;
         renderer.draw(sim, {
@@ -3265,9 +3253,9 @@
           tool: state.tool,
           pathEmitter: pathEmitter,
           angleEmitter: angleEmitter,
+          playerSpawn: (patNow && patNow.spawnOn && state.tool !== 'draw') ? patNow.playerSpawn : null,
           drawStroke: state.drawStroke,
-          pathActive: state.pathActive,
-          spawn: pat ? pat.playerSpawn : null
+          pathActive: state.pathActive
         });
       }
 

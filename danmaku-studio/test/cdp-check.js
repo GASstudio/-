@@ -662,7 +662,7 @@ async function findPage() {
     JSON.stringify(redrawRes));
   await freshReload();
 
-  console.log('\n[10] 一次性弹幕与玩家出生点');
+  console.log('\n[10] 一次性弹幕与玩家出生点开关');
   await freshReload();
   const onceRes = await cdp.eval(`(async () => {
     const q = (s) => document.querySelector(s);
@@ -675,125 +675,97 @@ async function findPage() {
       new Promise((r) => { let i = 0; const step = () => (++i >= n ? r() : requestAnimationFrame(step)); requestAnimationFrame(step); }),
       new Promise((r) => setTimeout(r, 1500))
     ]);
-    const c = q('#stageCanvas');
-    const ctx = c.getContext('2d');
-    /* 青色出生点标记：数一下标记周围有多少"绿得起来"的像素（玩家光晕是蓝的，不会混进来） */
-    const greenAround = (sp) => {
-      const k = c.width / 640;
-      const x0 = Math.max(0, Math.round((sp.x - 18) * k)), y0 = Math.max(0, Math.round((sp.y - 18) * k));
-      const w = Math.round(36 * k), h = Math.round(36 * k);
-      const d = ctx.getImageData(x0, y0, w, h).data;
-      let n = 0;
-      for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] + 80 && d[i + 1] > d[i + 2] + 20) n += 1;
-      return n;
-    };
     const out = {};
     const pause = () => { if (D.state.playing) q('#btnPlay').click(); };
-    /* 默认数据里 slime_a 的第 1 段自带「一次性」：换 BOSS 的第 1 段（两项都没开）来测 */
+    /* 默认数据里 slime_a 的第 1 段自带「一次性」：换 BOSS 的第 1 段（没勾一次性）来测 */
     [...document.querySelectorAll('#encounterTabs [data-eid]')].pop().click();
     q('#patternList .pat-row').click();
-    out.hasControls = !!q('#patOnce') && !!q('#spawnOn') && !!q('#spawnX') && !!q('#spawnY');
+    out.hasOnce = !!q('#patOnce');
+    out.hasSpawnControls = !!q('#spawnOn') && !!q('#spawnX') && !!q('#spawnY');
     out.once0 = q('#patOnce').checked;
-    out.spawnOn0 = q('#spawnOn').checked;
-    out.disabled0 = q('#spawnX').disabled && q('#spawnY').disabled;
-    out.defaultXY = q('#spawnX').value + ',' + q('#spawnY').value;
+    out.spawn0 = q('#spawnOn').checked;
+    out.spawnDisabled0 = q('#spawnX').disabled && q('#spawnY').disabled;
     out.badge0 = q('#patternList .pat-row.on small').textContent.replace(/\\s+/g, ' ');
     out.hint0 = q('#toolHint').textContent;
+    pause();
+    await frames(2);
+    /* 默认数据的段都关闭出生点；预览里玩家在默认站位 */
+    out.spawnOffByDefault = D.data.encounters.every((e) => e.patterns.every((p) => p.spawnOn === false));
+    out.simStart = Math.round(D.sim.player.x) + ',' + Math.round(D.sim.player.y);
 
-    /* 勾上出生点：默认取预览里玩家现在的位置 */
+    /* 开启玩家出生点，输入 260,120 */
+    q('#spawnOn').click();
+    const setNum = (id, v) => {
+      const el = q('#' + id);
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    setNum('spawnX', '260');
+    setNum('spawnY', '120');
+    await frames(2);
+    pause();
+    out.spawn1 = q('#spawnOn').checked;
+    out.spawnDisabled1 = q('#spawnX').disabled;
+    out.spawnBadge = q('#patternList .pat-row.on small').textContent.replace(/\\s+/g, ' ');
+    out.spawnHint = q('#toolHint').textContent;
+    out.spawnSim = Math.round(D.sim.player.x) + ',' + Math.round(D.sim.player.y);
+    q('#btnScript').click();
+    out.spawnScript = q('#scriptOutput').value;
+    q('[data-close-script]').click();
+
+    /* 关掉出生点：预览回默认站位，导出不写 player_spawn */
     q('#spawnOn').click();
     await frames(2);
     pause();
-    await frames(2);
-    out.spawnAfterOn = pat().playerSpawn ? pat().playerSpawn.x + ',' + pat().playerSpawn.y : null;
-    out.enabled1 = !q('#spawnX').disabled && !q('#spawnY').disabled;
-    out.simPlayer1 = Math.round(D.sim.player.x) + ',' + Math.round(D.sim.player.y);
-    out.badge1 = q('#patternList .pat-row.on small').textContent.replace(/\\s+/g, ' ');
-    out.hint1 = q('#toolHint').textContent;
-    out.green1 = greenAround(pat().playerSpawn);
-
-    /* 填数字：夹在玩家活动范围里 */
-    const sx = q('#spawnX'), sy = q('#spawnY');
-    sx.value = '9999';
-    sx.dispatchEvent(new Event('input', { bubbles: true }));
-    sx.dispatchEvent(new Event('change', { bubbles: true }));
-    sy.value = '-40';
-    sy.dispatchEvent(new Event('input', { bubbles: true }));
-    sy.dispatchEvent(new Event('change', { bubbles: true }));
-    out.clamped = pat().playerSpawn.x + ',' + pat().playerSpawn.y;
-    out.inputsClamped = sx.value + ',' + sy.value;
-
-    /* 画布上拖青色标记 */
-    const r = c.getBoundingClientRect();
-    const toClient = (x, y) => ({ clientX: r.left + x * (r.width / 640), clientY: r.top + y * (r.height / 360) });
-    const sp = pat().playerSpawn;
-    c.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ bubbles: true, cancelable: true, button: 0 }, toClient(sp.x, sp.y))));
-    window.dispatchEvent(new PointerEvent('pointermove', Object.assign({ bubbles: true }, toClient(200, 120))));
-    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-    await frames(3);
-    out.afterDrag = pat().playerSpawn.x + ',' + pat().playerSpawn.y;
-    out.inputsAfterDrag = q('#spawnX').value + ',' + q('#spawnY').value;
-    out.simPlayerAfterDrag = Math.round(D.sim.player.x) + ',' + Math.round(D.sim.player.y);
-    out.greenAfterDrag = greenAround(pat().playerSpawn);
+    out.spawn2 = q('#spawnOn').checked;
+    out.spawnDisabled2 = q('#spawnX').disabled && q('#spawnY').disabled;
+    out.spawnBadgeOff = q('#patternList .pat-row.on small').textContent.replace(/\\s+/g, ' ');
+    out.hintAfterOff = q('#toolHint').textContent;
+    out.simAfterOff = Math.round(D.sim.player.x) + ',' + Math.round(D.sim.player.y);
 
     /* 勾一次性：列表徽标 + 预览不再循环 */
     const loopBefore = D.sim.loop;
     q('#patOnce').click();
+    await frames(2);
+    pause();
+    await frames(2);
     out.once1 = q('#patOnce').checked;
     out.loopBefore = loopBefore;
     out.loopAfter = D.sim.loop;
-    out.badge2 = q('#patternList .pat-row.on small').textContent.replace(/\\s+/g, ' ');
+    out.badgeOnce = q('#patternList .pat-row.on small').textContent.replace(/\\s+/g, ' ');
 
-    /* 导出：两个键都写出来 */
+    /* 导出：once 写出来，关闭的 player_spawn 不写 */
     q('#btnScript').click();
     out.script = q('#scriptOutput').value;
     out.warn = q('#scriptWarn').innerText;
     q('[data-close-script]').click();
-
-    /* 取消出生点：player_spawn 不写，once 还在 */
-    q('#spawnOn').click();
-    await frames(2);
-    pause();
-    await frames(2);
-    out.spawnAfterOff = pat().playerSpawn;
-    out.disabled2 = q('#spawnX').disabled && q('#spawnY').disabled;
-    out.greenAfterOff = greenAround({ x: 200, y: 120 });
-    q('#btnScript').click();
-    out.script2 = q('#scriptOutput').value;
-    q('[data-close-script]').click();
-
-    /* 留一张带出生点标记的截图给人工看 */
-    q('#spawnOn').click();
-    await frames(2);
-    pause();
-    await frames(2);
     return out;
   })()`);
-  check('检视器里有「一次性」和「玩家出生点」两行，默认都不开、出生点输入框禁用',
-    onceRes.hasControls && onceRes.once0 === false && onceRes.spawnOn0 === false && onceRes.disabled0 === true &&
-    onceRes.defaultXY === '120,180' && onceRes.badge0.indexOf('一次性') < 0 && onceRes.badge0.indexOf('出生点') < 0,
+  check('检视器有「一次性」和玩家出生点开关（默认关，坐标框禁用）；默认预览玩家在 120,180',
+    onceRes.hasOnce && onceRes.hasSpawnControls && onceRes.once0 === false && onceRes.spawn0 === false &&
+    onceRes.spawnDisabled0 === true && onceRes.spawnOffByDefault === true &&
+    onceRes.simStart === '120,180' && onceRes.badge0.indexOf('一次性') < 0 && onceRes.badge0.indexOf('出生点') < 0,
     JSON.stringify(onceRes));
-  check('勾上出生点：取预览里玩家现在的位置，输入框启用，列表和提示都跟着变，画布上画出青色标记',
-    onceRes.spawnAfterOn === '120,180' && onceRes.enabled1 && onceRes.simPlayer1 === '120,180' &&
-    onceRes.badge1.indexOf('出生点 120,180') >= 0 && onceRes.hint1.indexOf('拖青色标记改玩家出生点') >= 0 &&
-    onceRes.hint0.indexOf('拖青色标记') < 0 && onceRes.green1 > 8,
-    JSON.stringify({ spawn: onceRes.spawnAfterOn, badge: onceRes.badge1, hint: onceRes.hint1, green: onceRes.green1 }));
-  check('出生点数值夹在玩家活动范围内（9999,-40 → 600,50）',
-    onceRes.clamped === '600,50' && onceRes.inputsClamped === '600,50', JSON.stringify({ c: onceRes.clamped, i: onceRes.inputsClamped }));
-  check('拖画布上的青色标记改出生点：数据、输入框、预览里的玩家一起动',
-    onceRes.afterDrag === '200,120' && onceRes.inputsAfterDrag === '200,120' && onceRes.simPlayerAfterDrag === '200,120' &&
-    onceRes.greenAfterDrag > 8, JSON.stringify({ d: onceRes.afterDrag, i: onceRes.inputsAfterDrag, p: onceRes.simPlayerAfterDrag, g: onceRes.greenAfterDrag }));
+  check('开启玩家出生点并输入 260,120：徽标 / 提示 / 预览生效，导出写 player_spawn',
+    onceRes.spawn1 === true && onceRes.spawnDisabled1 === false &&
+    onceRes.spawnBadge.indexOf('出生点 260,120') >= 0 && onceRes.spawnHint.indexOf('青色出生点') >= 0 &&
+    onceRes.spawnSim === '260,120' &&
+    onceRes.spawnScript.indexOf('"player_spawn": Vector2(260, 120),') >= 0 &&
+    onceRes.spawnScript.split('player_spawn').length - 1 === 1, JSON.stringify({ b: onceRes.spawnBadge, s: onceRes.spawnSim, h: onceRes.spawnHint }));
+  check('关闭玩家出生点：徽标 / 提示消失，预览回 120,180，导出不写 player_spawn',
+    onceRes.spawn2 === false && onceRes.spawnDisabled2 === true &&
+    onceRes.spawnBadgeOff.indexOf('出生点') < 0 && onceRes.hintAfterOff.indexOf('青色出生点') < 0 &&
+    onceRes.simAfterOff === '120,180' && onceRes.script.indexOf('player_spawn') < 0,
+    JSON.stringify({ b: onceRes.spawnBadgeOff, s: onceRes.simAfterOff, h: onceRes.hintAfterOff }));
   check('勾一次性：列表打上「一次性」，预览不再循环',
     onceRes.once1 === true && onceRes.loopBefore === true && onceRes.loopAfter === false &&
-    onceRes.badge2.indexOf('一次性') >= 0, JSON.stringify({ b: onceRes.badge2, l: [onceRes.loopBefore, onceRes.loopAfter] }));
-  check('导出 .gd 写出 once / player_spawn，且零警告',
-    onceRes.script.indexOf('"once": true') >= 0 && onceRes.script.indexOf('"player_spawn": Vector2(200, 120)') >= 0 &&
-    onceRes.script.split('"once": true').length - 1 === 1 && onceRes.script.split('"player_spawn"').length - 1 === 1 &&
+    onceRes.badgeOnce.indexOf('一次性') >= 0 && onceRes.badgeOnce.indexOf('出生点') < 0,
+    JSON.stringify({ b: onceRes.badgeOnce, l: [onceRes.loopBefore, onceRes.loopAfter] }));
+  check('导出 .gd 只写 once，关闭的 player_spawn 不写，且零警告',
+    onceRes.script.indexOf('"once": true') >= 0 &&
+    onceRes.script.split('"once": true').length - 1 === 1 &&
+    onceRes.script.indexOf('player_spawn') < 0 && onceRes.script.indexOf('playerSpawn') < 0 &&
     onceRes.warn.indexOf('全部动作都能对上') >= 0, onceRes.warn);
-  check('取消出生点：不写 player_spawn，once 仍然保留，画布上的标记也消失',
-    onceRes.spawnAfterOff === null && onceRes.disabled2 === true && onceRes.greenAfterOff === 0 &&
-    onceRes.script2.indexOf('"player_spawn"') < 0 && onceRes.script2.indexOf('"once": true') >= 0,
-    JSON.stringify({ off: onceRes.spawnAfterOff, g: onceRes.greenAfterOff }));
 
   await cdp.shot('ui-once.png');
   await freshReload();

@@ -137,11 +137,12 @@
         <li><b>画轨迹</b>：点「✎ 画轨迹」画一条线，松手生成轨迹弹。轨迹是手划折线生成的<b>普通弹</b>，子弹沿折线前进，导出为 <code>path</code> 动作（points 会从工坊坐标转成目标 640×360 的世界坐标）。</li>
         <li><b>改角度</b>：选中环形 / 扇形 / 激光后，拖敌人外面那个角度手柄，比在右栏拉滑条快。</li>
       </ul>
-      <h3>一次性弹幕与玩家出生点</h3>
+      <h3>一次性弹幕、玩家出生点与敌人位置</h3>
       <ul class="type-list">
         <li><b>一次性</b>：右栏「弹幕信息」勾上「一次性」后，这一段在这场战斗里只放一次 —— 放完就不再出现在回合里，没冲到也不会重来；预览里同样不循环。导出为段落里的 <code>"once": true</code>。</li>
-        <li><b>玩家出生点</b>：勾上「启用」后，这一段开始时玩家站到指定位置（可以直接拖画面上的青色「出生」标记，或改 X / Y）。不启用就沿用游戏原来的规矩（回合开始时送到远处 / 原地不动）。导出为段落里的 <code>"player_spawn": Vector2(x, y)</code>。</li>
-        <li>出生点离敌人太近（默认 36 像素内）时一开场就算“冲到了”，导出时会给一条警告。</li>
+        <li><b>玩家出生点（可选）</b>：右栏「弹幕信息 → 玩家出生点」勾上「写入剧本」才生效；默认关闭。开启后预览里玩家从指定 X/Y 开始（重来 / 死亡复活也回这里），画布出现青色「出生」标记，可直接拖动；左栏该段显示「出生点 x,y」。导出时只有开启的段写 <code>"player_spawn": Vector2(x, y)</code>，关闭不写，玩家站位按游戏自己的规则。X/Y 夹在玩家可活动范围，关闭后坐标仍保留。</li>
+        <li><b>导入 .gd</b>：段落里有 <code>player_spawn</code>（Vector2 / 数组）会自动打开该段的玩家出生点开关并保留位置，二次导出稳定；没有该字段则保持关闭。</li>
+        <li><b>敌人位置</b>：右栏「敌人位置」始终导出为段落里的 <code>"pos": Vector2(x, y)</code>（640×360 世界坐标，画布上可直接拖敌人），与玩家出生点开关无关。</li>
       </ul>
       <h3>发射器类型</h3>
       <ul class="type-list">
@@ -169,7 +170,7 @@
       <h3>敌人数据 / 导入导出</h3>
       <ul class="type-list">
         <li><b>敌人文件 · scripts/enemies/&lt;id&gt;.gd</b>：右栏顶部可以改 id、显示名、体型（normal/elite/boss）、accent 颜色、血量、模式、回合后动作、场地、前置，以及任意数值覆盖 JSON；回合表在左栏编排。</li>
-        <li><b>导入 .gd</b>：选择工程里一个或多个敌人文件，按 id 覆盖或新增；<code>aimed / fan / burst / ring / wall / snipe / rain / lightning / laser / hammer / path</code> 和 pierce/high/charge 等字段会保留。<code>swap / knock / arena</code> 会存进该段的「段级特殊动作（JSON）」，可编辑并原样导出，但不参与预览。</li>
+        <li><b>导入 .gd</b>：选择工程里一个或多个敌人文件，按 id 覆盖或新增；<code>aimed / fan / burst / ring / wall / snipe / rain / lightning / laser / hammer / path</code> 和 pierce/high/charge 等字段会保留。<code>swap / knock / arena</code> 会存进该段的「段级特殊动作（JSON）」，可编辑并原样导出，但不参与预览。段落里的 <code>player_spawn</code> 会自动打开该段的「玩家出生点 → 写入剧本」并保留位置。</li>
         <li><b>导出工程 JSON</b> 只是工坊备份，不是游戏数据；真正写回游戏的是「剧本 → .gd」。</li>
         <li><b>恢复样张 / 导入工程 / 导入 .gd</b> 都会整份替换或覆盖敌人，替换前会自动往浏览器里另存一份备份，顶栏出现「恢复备份」时可以拿回来（刷新页面也还在）。改动会自动存进浏览器缓存；缓存读不出来时会另存一份 <code>danmaku-studio.v3.bad</code> 再用默认数据启动。</li>
       </ul>

@@ -591,26 +591,24 @@ const DanmakuRender = (function () {
         ctx.restore();
       }
 
-      // 玩家出生点：这一段开始时玩家站的位置（可拖）
-      const sp = opts.spawn;
-      if (sp && Number.isFinite(Number(sp.x)) && Number.isFinite(Number(sp.y))) {
+      // 玩家出生点：仅勾选「写入剧本」时由 app 传入，可拖
+      const ps = opts.playerSpawn;
+      if (ps) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.95)';
-        ctx.lineWidth = 1.8;
-        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = 'rgba(103, 232, 249, 0.92)';
+        ctx.fillStyle = 'rgba(165, 243, 252, 0.96)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
         ctx.beginPath();
-        ctx.arc(sp.x, sp.y, 13, 0, TAU);
+        ctx.arc(ps.x, ps.y, 16, 0, TAU);
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.beginPath();
-        ctx.moveTo(sp.x - 6, sp.y);
-        ctx.lineTo(sp.x + 6, sp.y);
-        ctx.moveTo(sp.x, sp.y - 6);
-        ctx.lineTo(sp.x, sp.y + 6);
+        ctx.moveTo(ps.x - 6, ps.y); ctx.lineTo(ps.x + 6, ps.y);
+        ctx.moveTo(ps.x, ps.y - 6); ctx.lineTo(ps.x, ps.y + 6);
         ctx.stroke();
         ctx.font = '11px "Cascadia Mono", Consolas, monospace';
-        ctx.fillStyle = 'rgba(167, 243, 208, 0.95)';
-        ctx.fillText('出生', sp.x + 17, sp.y + 4);
+        ctx.fillText('出生 ' + Math.round(ps.x) + ',' + Math.round(ps.y), ps.x + 20, ps.y - 10);
         ctx.restore();
       }
 
