@@ -147,6 +147,7 @@ var _round_index := -1        ## 上一次用了哪个回合组（用来轮换�
 var _round_mode: Mode = Mode.LOOP   ## 当前回合组实际用的模式（round_modes 可按回合覆盖）
 var _enemy_home := Vector2.ZERO
 var _spent_once := {}         ## 已经放过的一次性段落（段号 → true），本场有效
+var _spent_rounds := {}       ## 已经用过的一次性回合组（回合下标 → true），本场有效
 var _caught := {}             ## 追猎模式：这一回合里已经抓到过的段（段号 → true）
 var _segment_start_pos := Vector2.ZERO   ## 追猎：这一段开始时玩家站的位置（没抓到 → 飞回这里重放这一段）
 var _turn_serial := 0         ## 回合流程的"代号"：await 醒来后代号变了就放弃
@@ -606,6 +607,9 @@ func _prepare_round() -> bool:
 
 	for _i in total:
 		_round_index = (_round_index + 1) % total
+		# 只用一次的回合组：本场已经被选中过就跳过，不再参与轮换
+		if enemy.round_once(_round_index) and _spent_rounds.has(_round_index):
+			continue
 		var candidate := enemy.round_modules(_round_index)
 		var step := _playable_step(candidate, 0)
 		if step < 0:
@@ -625,6 +629,8 @@ func _prepare_round() -> bool:
 	if pick < 0:
 		return false
 
+	if enemy.round_once(pick):
+		_spent_rounds[pick] = true
 	_module_index = _module_of(_round, _round_step)
 	ui.show_message("躲开弹幕，冲到敌人面前！　回合 %d · 第 %d / %d 段"
 		% [_round_index + 1, _round_step + 1, _round.size()])
@@ -636,6 +642,8 @@ func _switch_round() -> bool:
 	var total := enemy.round_count()
 	for _i in total:
 		_round_index = (_round_index + 1) % total
+		if enemy.round_once(_round_index) and _spent_rounds.has(_round_index):
+			continue
 		var candidate := enemy.round_modules(_round_index)
 		var step := _playable_step(candidate, 0)
 		if step < 0:
@@ -643,6 +651,8 @@ func _switch_round() -> bool:
 		_round = candidate
 		_round_step = step
 		_round_mode = Mode.CHASE if enemy.round_mode(_round_index) == "chase" else Mode.LOOP
+		if enemy.round_once(_round_index):
+			_spent_rounds[_round_index] = true
 		return true
 	return false
 

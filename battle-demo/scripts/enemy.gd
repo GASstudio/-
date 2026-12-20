@@ -154,6 +154,8 @@ const SWAP_KNOCK_DIST := 160.0    ## 击退多远
 #                        旧字段 "routes" 还能读（逐步淘汰），新文件一律写 "rounds"
 #    "round_modes"       可选：按回合单独覆盖模式，字符串逗号分隔（如 "chase,loop,chase"），
 #                        下标对应 rounds；空项 / 缺省用上面的 "mode"（写成字符串是为了工坊能原样带回）
+#    "round_once"        可选：哪些回合组只用一次，字符串逗号分隔（如 "false,true,false"），
+#                        下标对应 rounds；true / 1 表示这个回合组本场只被选中一次，空项 = 不限次
 # ============================================================
 
 const DEFAULT_ENEMY := "slime_a"
@@ -241,6 +243,7 @@ var _fx_token := 0                ## 瞬移表现序号（后一次覆盖前一�
 var _modules: Array = []          ## 当前敌人的段落表
 var _rounds: Array = []           ## 当前敌人的回合表（回合 → 段下标）
 var _round_modes: Array = []      ## 按回合的模式覆盖（空 / 空串 = 用 mode_name）
+var _round_once: Array = []       ## 哪些回合组只用一次（true / false，按 rounds 下标）
 var _scene_pos := Vector2.ZERO    ## 场景里 Enemy 节点的位置（段落没写 pos 时用它）
 var _script: Array = []           ## 正在放的那一段
 var _elapsed := 0.0
@@ -301,6 +304,7 @@ func load_enemy(enemy_id: String) -> void:
 	# 旧文件只写了 "routes"，先当回合表读（逐步淘汰）
 	_rounds = data.get("rounds", data.get("routes", [[0]]))
 	_round_modes = _parse_round_modes(data.get("round_modes", ""))
+	_round_once = _parse_round_once(data.get("round_once", ""))
 
 	max_hp = int(data.get("hp", 40))
 	hp = max_hp
@@ -397,6 +401,27 @@ func _parse_round_modes(raw: Variant) -> Array:
 	elif raw is Array:
 		for part in raw:
 			out.append(str(part).strip_edges().to_lower())
+	return out
+
+
+## 第 index 个回合组是不是「只用一次」（本场只被选中一次，之后轮换跳过）。
+## 没写 round_once / 空项 → false。
+func round_once(index: int) -> bool:
+	return index >= 0 and index < _round_once.size() and bool(_round_once[index])
+
+
+## "round_once" 既收字符串 "false,true,false"，也收数组 [false, true, false]。
+## true / 1 / yes / on 都算真；其余（含空项）算假。
+func _parse_round_once(raw: Variant) -> Array:
+	var out: Array = []
+	var parts: Array = []
+	if raw is String:
+		parts = str(raw).split(",")
+	elif raw is Array:
+		parts = raw
+	for part in parts:
+		var token := str(part).strip_edges().to_lower()
+		out.append(token == "1" or token == "true" or token == "yes" or token == "on")
 	return out
 
 
