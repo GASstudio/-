@@ -16,7 +16,7 @@ const DanmakuScriptGen = (function () {
   const D = Danmaku;
 
   const TARGET = { w: 640, h: 360 };
-  const ENEMY_KEYS = ['name', 'kind', 'accent', 'hp', 'mode', 'after_player_turn', 'afterPlayerTurn', 'field', 'requires', 'modules', 'rounds', 'routes'];
+  const ENEMY_KEYS = ['name', 'kind', 'accent', 'hp', 'mode', 'after_player_turn', 'afterPlayerTurn', 'field', 'requires', 'modules', 'rounds', 'routes', 'round_modes', 'round_once'];
   const SPEEDS = { bullet_speed: 210, fan_speed_ratio: 0.9, snipe_speed: 520 };
   const MAX_PER_EMITTER = 24;
   const MAX_ACTIONS = 90;
@@ -24,6 +24,46 @@ const DanmakuScriptGen = (function () {
   const ACTION_KEY_ORDER = ['t', 'do', 'count', 'spread', 'phase', 'speed', 'charge', 'lead', 'spacing', 'gap_index', 'gap_width', 'dir', 'pierce', 'high', 'pierce_middle', 'high_middle', 'pierce_all', 'high_all', 'preview', 'track', 'shield', 'flashable'];
 
   /* ---------------- 小工具 ---------------- */
+
+  /* round_once：字符串逗号分隔（兼容数组）；true / 1 / yes / on 都算真，其余（含空项）算假。
+   * 与游戏 enemy.gd 的 _parse_round_once 同一套规则。 */
+  function parseRoundOnce(raw) {
+    let parts = [];
+    if (Array.isArray(raw)) parts = raw;
+    else if (typeof raw === 'string') parts = raw.split(',');
+    return parts.map(function (part) {
+      const token = String(part == null ? '' : part).trim().toLowerCase();
+      return token === '1' || token === 'true' || token === 'yes' || token === 'on';
+    });
+  }
+
+  /* round_modes：字符串逗号分隔（兼容数组）；空项 = 沿用敌人的 mode。 */
+  function parseRoundModes(raw) {
+    let parts = [];
+    if (Array.isArray(raw)) parts = raw;
+    else if (typeof raw === 'string') parts = raw.split(',');
+    return parts.map(function (part) {
+      return String(part == null ? '' : part).trim().toLowerCase();
+    });
+  }
+
+  /* 按回合数补全 / 截断；没写的项默认 false / 沿用。 */
+  function normalizeRoundOnce(raw, count) {
+    const list = parseRoundOnce(raw);
+    const out = [];
+    for (let i = 0; i < count; i++) out.push(list[i] === true);
+    return out;
+  }
+
+  function normalizeRoundModes(raw, count) {
+    const list = parseRoundModes(raw);
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const m = list[i];
+      out.push(m === 'chase' || m === 'loop' ? m : '');
+    }
+    return out;
+  }
 
   /* 取整和"这个键要不要写出去"都跟模拟内核共用一份（js/sim.js），
    * 预览按 keyWritten 决定用不用敌人数值，导出按它决定写不写，两边才不会各算各的。 */
@@ -644,6 +684,10 @@ const DanmakuScriptGen = (function () {
       warnings.push({ level: 'warn', text: (g.name || id) + '：回合表里有 ' + dropped + ' 个段号越界（一共 ' + patterns.length + ' 段），导入时已丢掉' });
     }
     if (!rounds.length) rounds.push([0]);
+    const roundOnce = normalizeRoundOnce(g.round_once, rounds.length);
+    const roundModes = normalizeRoundModes(g.round_modes, rounds.length);
+    const roundOnceDefined = Object.prototype.hasOwnProperty.call(g, 'round_once');
+    const roundModesDefined = Object.prototype.hasOwnProperty.call(g, 'round_modes');
     return {
       id: 'enc_' + id,
       name: String(g.name || id),
@@ -666,6 +710,10 @@ const DanmakuScriptGen = (function () {
         field: String(g.field || defaultField(kind)),
         requires: Array.isArray(g.requires) ? g.requires.map(String) : [],
         rounds: rounds,
+        roundOnce: roundOnce,
+        roundModes: roundModes,
+        roundOnceDefined: roundOnceDefined,
+        roundModesDefined: roundModesDefined,
         stats: stats
       },
       patterns: patterns,
@@ -1025,6 +1073,19 @@ const DanmakuScriptGen = (function () {
       warnings.push({ level: 'warn', text: id + '：回合表里有 ' + droppedRounds + ' 个段号越界（一共 ' + modules.length + ' 段），导出时已丢掉' });
     }
     if (!rounds.length) rounds.push([0]);
+    const stats = (g.stats && typeof g.stats === 'object' && !Array.isArray(g.stats)) ? g.stats : {};
+    const rawOnce = g.roundOnce !== undefined ? g.roundOnce
+      : (g.round_once !== undefined ? g.round_once : stats.round_once);
+    const rawModes = g.roundModes !== undefined ? g.roundModes
+      : (g.round_modes !== undefined ? g.round_modes : stats.round_modes);
+    const roundOnce = normalizeRoundOnce(rawOnce, rounds.length);
+    const roundModes = normalizeRoundModes(rawModes, rounds.length);
+    const roundOnceDefined = g.roundOnceDefined === true ||
+      Object.prototype.hasOwnProperty.call(g, 'round_once') ||
+      Object.prototype.hasOwnProperty.call(stats, 'round_once');
+    const roundModesDefined = g.roundModesDefined === true ||
+      Object.prototype.hasOwnProperty.call(g, 'round_modes') ||
+      Object.prototype.hasOwnProperty.call(stats, 'round_modes');
 
     const data = {};
     data.name = String(g.name || encounter.name || id);
@@ -1035,9 +1096,9 @@ const DanmakuScriptGen = (function () {
     data.after_player_turn = g.afterPlayerTurn === 'player_reset' ? 'player_reset' : 'boss_swap';
     data.field = String(g.field || defaultField(kind));
     if (requires.length) data.requires = requires;
-    const stats = (g.stats && typeof g.stats === 'object') ? g.stats : {};
     Object.keys(stats).sort().forEach(function (k) {
       const v = stats[k];
+      if (k === 'round_once' || k === 'round_modes') return;
       if (v === undefined || v === null) return;
       if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') data[k] = v;
     });
@@ -1049,6 +1110,10 @@ const DanmakuScriptGen = (function () {
       return out;
     });
     data.rounds = rounds;
+    if (roundOnceDefined || roundOnce.some(Boolean)) {
+      data.round_once = roundOnce.map(function (v) { return v ? 'true' : 'false'; }).join(',');
+    }
+    if (roundModesDefined || roundModes.some(Boolean)) data.round_modes = roundModes.join(',');
 
     return {
       id: id,
@@ -1226,7 +1291,11 @@ const DanmakuScriptGen = (function () {
     hexToColor: hexToColor,
     defaultField: defaultField,
     accentForKind: accentForKind,
-    parseDataText: parseEnemyFile
+    parseDataText: parseEnemyFile,
+    parseRoundOnce: parseRoundOnce,
+    parseRoundModes: parseRoundModes,
+    normalizeRoundOnce: normalizeRoundOnce,
+    normalizeRoundModes: normalizeRoundModes
   };
 })();
 

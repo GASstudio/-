@@ -963,6 +963,126 @@ async function findPage() {
     legacyRes.afterAdd.join(',') === '第 1 段,第 2 段,第 3 段,终幕,第 5 段', JSON.stringify(legacyRes));
   await freshReload();
 
+  console.log('\n[12] 回合只用一次 / 每回合模式');
+  await freshReload();
+  const roundMetaRes = await cdp.eval(`(() => {
+    const q = (s) => document.querySelector(s);
+    const D = window.__DANMAKU__;
+    const groups = () => [...document.querySelectorAll('#patternList .round-group[data-round]')];
+    const checks = () => groups().map(g => g.querySelector('[data-round-once]').checked);
+    const modes = () => groups().map(g => g.querySelector('[data-round-mode]').value);
+    [...document.querySelectorAll('#encounterTabs [data-eid]')][2].click();
+    const enc = D.data.encounters.find(e => e.id === D.state.encId);
+    const scriptOf = () => {
+      q('#btnScript').click();
+      const v = q('#scriptOutput').value;
+      q('[data-close-script]').click();
+      return v;
+    };
+    const out = {};
+    out.hasControls = groups().length === 3 && groups().every(g => !!g.querySelector('[data-round-once]') && !!g.querySelector('[data-round-mode]'));
+    out.before = { rounds: enc.godot.rounds.length, once: enc.godot.roundOnce.slice(), modes: enc.godot.roundModes.slice(), checks: checks(), uiModes: modes() };
+    const s0 = scriptOf();
+    out.s0 = { hasOnce: s0.includes('round_once'), modes: (s0.match(/"round_modes": "[^"]*"/) || [''])[0] };
+    groups()[1].querySelector('[data-round-once]').click();
+    out.afterOnce = { once: enc.godot.roundOnce.slice(), checks: checks(), defined: enc.godot.roundOnceDefined };
+    const s1 = scriptOf();
+    out.s1 = {
+      once: (s1.match(/"round_once": "[^"]*"/) || [''])[0],
+      modes: (s1.match(/"round_modes": "[^"]*"/) || [''])[0],
+      onceCount: (s1.match(/round_once/g) || []).length,
+      topLevel: s1.indexOf('"round_once"') >= 0 && s1.indexOf('"round_once"') < s1.indexOf('"modules"'),
+    };
+    const sel = groups()[0].querySelector('[data-round-mode]');
+    sel.value = 'loop';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    out.afterMode = { modes: enc.godot.roundModes.slice(), uiModes: modes(), defined: enc.godot.roundModesDefined };
+    const s2 = scriptOf();
+    out.s2modes = (s2.match(/"round_modes": "[^"]*"/) || [''])[0];
+    q('#btnAddRound').click();
+    out.afterAdd = { rounds: enc.godot.rounds.length, onceLen: enc.godot.roundOnce.length, modesLen: enc.godot.roundModes.length, checks: checks(), uiModes: modes() };
+    q('#patternList .round-group[data-round="3"] [data-round-act="del"]').click();
+    out.afterDel = { rounds: enc.godot.rounds.length, onceLen: enc.godot.roundOnce.length, modesLen: enc.godot.roundModes.length, checks: checks(), uiModes: modes() };
+    [...document.querySelectorAll('#encounterTabs [data-eid]')].pop().click();
+    const s3 = scriptOf();
+    out.boss = { hasOnce: s3.includes('round_once'), hasModes: s3.includes('round_modes') };
+    return out;
+  })()`);
+  check('slime_c 默认：三个回合模式为 chase / loop / chase，「只用一次」全关且导出带 round_modes',
+    roundMetaRes.hasControls && roundMetaRes.before.rounds === 3 &&
+    roundMetaRes.before.once.join(',') === 'false,false,false' &&
+    roundMetaRes.before.modes.join(',') === 'chase,loop,chase' &&
+    roundMetaRes.before.uiModes.join(',') === 'chase,loop,chase' &&
+    roundMetaRes.before.checks.every(v => v === false) &&
+    roundMetaRes.s0.hasOnce === false && roundMetaRes.s0.modes === '"round_modes": "chase,loop,chase"', JSON.stringify(roundMetaRes));
+  check('第 2 回合勾「只用一次」：导出顶层 round_once = "false,true,false"，round_modes 不变',
+    roundMetaRes.afterOnce.once.join(',') === 'false,true,false' &&
+    roundMetaRes.afterOnce.checks.join(',') === 'false,true,false' && roundMetaRes.afterOnce.defined === true &&
+    roundMetaRes.s1.once === '"round_once": "false,true,false"' &&
+    roundMetaRes.s1.modes === '"round_modes": "chase,loop,chase"' &&
+    roundMetaRes.s1.onceCount === 1 && roundMetaRes.s1.topLevel === true, JSON.stringify(roundMetaRes));
+  check('把第 1 回合模式改为 loop：导出 round_modes = "loop,loop,chase"',
+    roundMetaRes.afterMode.modes.join(',') === 'loop,loop,chase' &&
+    roundMetaRes.afterMode.uiModes.join(',') === 'loop,loop,chase' &&
+    roundMetaRes.afterMode.defined === true && roundMetaRes.s2modes === '"round_modes": "loop,loop,chase"', JSON.stringify(roundMetaRes));
+  check('新增 / 删除回合：roundOnce、roundModes 数组与 rounds 同长度，默认项 false / 空',
+    roundMetaRes.afterAdd.rounds === 4 && roundMetaRes.afterAdd.onceLen === 4 && roundMetaRes.afterAdd.modesLen === 4 &&
+    roundMetaRes.afterAdd.checks.join(',') === 'false,true,false,false' &&
+    roundMetaRes.afterAdd.uiModes.join(',') === 'loop,loop,chase,' &&
+    roundMetaRes.afterDel.rounds === 3 && roundMetaRes.afterDel.onceLen === 3 && roundMetaRes.afterDel.modesLen === 3 &&
+    roundMetaRes.afterDel.checks.join(',') === 'false,true,false' &&
+    roundMetaRes.afterDel.uiModes.join(',') === 'loop,loop,chase', JSON.stringify(roundMetaRes));
+  check('没有回合级字段的 BOSS：导出不含 round_once / round_modes',
+    roundMetaRes.boss.hasOnce === false && roundMetaRes.boss.hasModes === false, JSON.stringify(roundMetaRes));
+
+  await freshReload();
+  const seqRes = await cdp.eval(`(async () => {
+    const q = (s) => document.querySelector(s);
+    const D = window.__DANMAKU__;
+    const frames = (n) => Promise.race([
+      new Promise((r) => { let i = 0; const step = () => (++i >= n ? r() : requestAnimationFrame(step)); requestAnimationFrame(step); }),
+      new Promise((r) => setTimeout(r, 1500))
+    ]);
+    const onceBoxes = () => [...document.querySelectorAll('#patternList .round-group[data-round] [data-round-once]')];
+    [...document.querySelectorAll('#encounterTabs [data-eid]')].pop().click();
+    const seqBox = q('#chkSequence');
+    const out = {};
+    onceBoxes()[1].click();
+    out.labels = [...document.querySelectorAll('#patternList .round-once')].map(el => el.textContent.trim());
+    if (!D.state.playing) q('#btnPlay').click();
+    seqBox.click();
+    const run = async () => {
+      const seen = [D.state.roundIndex];
+      for (let i = 0; i < 14; i++) {
+        D.sim.finished = true;
+        D.state.advTimer = 10;
+        await frames(2);
+        if (D.state.seqStopped) break;
+        const ri = D.state.roundIndex;
+        if (ri !== seen[seen.length - 1]) seen.push(ri);
+      }
+      return seen;
+    };
+    out.run1 = await run();
+    if (D.state.sequence) seqBox.click();
+    onceBoxes()[1].click();
+    q('#patternList .round-group[data-round="0"] .pat-row').click();
+    if (!D.state.playing) q('#btnPlay').click();
+    seqBox.click();
+    out.run2 = await run();
+    if (D.state.sequence) seqBox.click();
+    out.afterUnchecked = onceBoxes()[1].checked;
+    return out;
+  })()`);
+  check('连播预览：第 2 回合勾「只用一次」后只出现一次（0→1→2→0→2→0）',
+    seqRes.labels.join(',') === '只用一次,只用一次,只用一次' &&
+    seqRes.run1.join(',') === '0,1,2,0,2,0' && seqRes.run1.filter(v => v === 1).length === 1,
+    JSON.stringify(seqRes));
+  check('取消勾选「只用一次」后重新连播：第 2 回合每轮都回来（0→1→2→0→1→2）',
+    seqRes.afterUnchecked === false && seqRes.run2.join(',') === '0,1,2,0,1,2' && seqRes.run2.filter(v => v === 1).length === 2,
+    JSON.stringify(seqRes));
+  await freshReload();
+
   check('无 console error', cdp.consoleErrors.length === 0, cdp.consoleErrors.join('\n'));
   check('无未捕获异常', cdp.exceptions.length === 0, cdp.exceptions.join('\n'));
   check('无 Log error', cdp.logErrors.length === 0, cdp.logErrors.join('\n'));

@@ -280,6 +280,42 @@ input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
 .round-seg { display: inline-block; white-space: nowrap; }
 .round-actions { display: flex; gap: 1px; flex: 0 0 auto; }
 .round-actions .mini:disabled { opacity: 0.3; cursor: default; }
+.round-opts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 5px 8px;
+  flex-wrap: wrap;
+}
+.round-once {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--faint);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.round-once input { width: 12px; height: 12px; margin: 0; flex: 0 0 auto; }
+.round-once:hover { color: var(--text); }
+.round-group.loose .round-once { display: none; }
+.round-mode {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 118px;
+  height: 22px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--muted);
+  background: rgba(6, 10, 18, 0.78);
+  border: 1px solid var(--line);
+}
+.round-mode:focus { outline: none; border-color: rgba(167, 139, 250, 0.6); }
 .round-empty {
   padding: 8px 10px;
   border: 1px dashed var(--line);

@@ -111,4 +111,34 @@ const DATA := {
   deq((first.warnings || []).map((w) => w.text), [], '导出时有警告');
 });
 
+test('合成的回合级字段：round_once / round_modes 读入 → 导出 → 再读入保留，二次导出稳定', () => {
+  const text = `extends RefCounted
+const DATA := {
+	"name": "合成回合级",
+	"kind": "normal",
+	"hp": 30,
+	"mode": "loop",
+	"field": "res://scenes/battle_cover.tscn",
+	"modules": [{"pos": Vector2(520, 180), "script": [{"t": 0.2, "do": "aimed"}]}],
+	"rounds": [[0], [0], [0]],
+	"round_once": "false,true,0",
+	"round_modes": "chase,loop,",
+}
+`;
+  const enc = SG.encounterFromData(SG.parseEnemyFile(text), 'synth_rounds');
+  deq(enc.godot.roundOnce, [false, true, false]);
+  deq(enc.godot.roundModes, ['chase', 'loop', '']);
+  const first = SG.formatEnemyFile(enc, {});
+  assert.ok(first.text.includes('"round_once": "false,true,false",'));
+  assert.ok(first.text.includes('"round_modes": "chase,loop,",'));
+  const out = SG.parseEnemyFile(first.text);
+  assert.strictEqual(out.round_once, 'false,true,false');
+  assert.strictEqual(out.round_modes, 'chase,loop,');
+  assert.strictEqual(out.modules[0].once, undefined);
+  assert.ok(!('round_once' in out.modules[0]));
+  const second = SG.formatEnemyFile(SG.encounterFromData(out, 'synth_rounds'), {});
+  assert.strictEqual(second.text, first.text, '第二遍导出和第一遍不一样');
+  deq((first.warnings || []).map((w) => w.text), [], '导出时有警告');
+});
+
 console.log('\n全部通过：' + passed + ' 项（' + files.length + ' 个敌人文件）\n');

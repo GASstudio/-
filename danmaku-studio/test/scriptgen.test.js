@@ -710,6 +710,69 @@ test('回合表：同一段可以出现在多个回合，空回合原样留着',
   deq(back.godot.rounds, [[0, 1], [], [1, 0]]);
 });
 
+test('round_once：字符串 / 数组都认，true / 1 / yes / on 算真，缺省全 false', () => {
+  deq(SG.normalizeRoundOnce('false, TRUE, 1, yes, on, ,0', 8), [false, true, true, true, true, false, false, false]);
+  deq(SG.normalizeRoundOnce([true, '0', 'yes'], 4), [true, false, true, false]);
+  deq(SG.normalizeRoundOnce(undefined, 3), [false, false, false]);
+  deq(SG.normalizeRoundModes('Chase, loop, ,turbo', 5), ['chase', 'loop', '', '', '']);
+});
+
+test('round_once / round_modes：顶层字符串导出，数组 / 字符串导入，二次导出稳定', () => {
+  /* 没写这两个字段的旧敌人导出保持原样 */
+  const plain = SG.formatEnemyFile(DATA.encounters[0], {}).text;
+  assert.ok(!plain.includes('round_once'));
+  assert.ok(!plain.includes('round_modes'));
+
+  const enc = makeEnc({ rounds: [[0], [0], [0]], round_once: [false, true, 0], round_modes: ['Chase', 'loop', ''] }, [{ name: '第 1 段' }]);
+  const r = SG.formatEnemyFile(enc, {});
+  assert.ok(/^\t"round_once": "false,true,false",$/m.test(r.text), r.text.split('\n').slice(0, 18).join('\n'));
+  assert.ok(/^\t"round_modes": "chase,loop,",$/m.test(r.text), r.text.split('\n').slice(0, 18).join('\n'));
+  assert.ok(!r.text.includes('"once": true'), '回合级 once 不应该写成段级 once');
+  assert.ok(r.text.indexOf('"round_once"') < r.text.indexOf('"modules"'), 'round_once 应在顶层');
+  const jsonObj = JSON.parse(SG.formatDataJson(enc, {}).text);
+  assert.strictEqual(jsonObj.round_once, 'false,true,false');
+  assert.strictEqual(jsonObj.round_modes, 'chase,loop,');
+  assert.ok(!('round_once' in jsonObj.modules[0]), 'round_once 不该写进 module');
+
+  const back = SG.encounterFromData(SG.parseEnemyFile(r.text), 'rounds_demo');
+  deq(back.godot.roundOnce, [false, true, false]);
+  deq(back.godot.roundModes, ['chase', 'loop', '']);
+  assert.strictEqual(back.godot.roundOnceDefined, true);
+  assert.strictEqual(back.godot.roundModesDefined, true);
+  assert.strictEqual(SG.formatEnemyFile(back, {}).text, r.text, '二次导出应完全一致');
+
+  const gd = `extends RefCounted
+const DATA := {
+	"name": "数组回合级",
+	"kind": "normal",
+	"hp": 30,
+	"mode": "loop",
+	"field": "res://scenes/battle.tscn",
+	"modules": [{"pos": Vector2(520, 180), "script": [{"t": 0.2, "do": "aimed"}]}],
+	"rounds": [[0], [0], [0]],
+	"round_once": [false, 1, 0],
+	"round_modes": ["chase", "loop", ""],
+}
+`;
+  const enc2 = SG.encounterFromData(SG.parseEnemyFile(gd), 'arr_rounds');
+  deq(enc2.godot.roundOnce, [false, true, false]);
+  deq(enc2.godot.roundModes, ['chase', 'loop', '']);
+  const out2 = SG.formatEnemyFile(enc2, {});
+  assert.ok(out2.text.includes('"round_once": "false,true,false",'));
+  assert.ok(out2.text.includes('"round_modes": "chase,loop,",'));
+});
+
+test('导入旧文件没有 round_once / round_modes 时回合开关全 false，导出不新增字段', () => {
+  const enc = SG.encounterFromData(SG.parseEnemyFile(BASE_GD), 'legacy_rounds');
+  deq(enc.godot.roundOnce, [false]);
+  deq(enc.godot.roundModes, ['']);
+  assert.strictEqual(enc.godot.roundOnceDefined, false);
+  assert.strictEqual(enc.godot.roundModesDefined, false);
+  const out = SG.formatEnemyFile(enc, {});
+  assert.ok(!out.text.includes('round_once'));
+  assert.ok(!out.text.includes('round_modes'));
+});
+
 test('JSON 输出与全部敌人输出', () => {
   const one = SG.formatDataJson(DATA.encounters[0], {});
   const obj = JSON.parse(one.text);
@@ -753,6 +816,16 @@ test('默认数据对齐 5 只正式敌人（ID / 血量 / 模式 / 场地 / 回
 test('默认数据动作总数与工程一致（39 / 8 / 45 / 8 / 13）', () => {
   const counts = DATA.encounters.map(function (enc) { return SG.buildData(enc, {}).actionCount; });
   deq(counts, [39, 8, 45, 8, 13]);
+});
+
+test('默认数据已同步 T-019 的 round_modes：slime_c 为 chase,loop,chase；5 只敌人默认没有 round_once', () => {
+  deq(DATA.encounters[2].godot.roundModes, ['chase', 'loop', 'chase']);
+  assert.strictEqual(DATA.encounters[2].godot.roundModesDefined, true);
+  assert.ok(SG.formatEnemyFile(DATA.encounters[2], {}).text.includes('"round_modes": "chase,loop,chase",'));
+  DATA.encounters.forEach(function (enc) {
+    assert.ok(enc.godot.roundOnce.every(function (v) { return v === false; }), enc.godot.id + ' 默认不该有一次性回合');
+  });
+  assert.ok(!SG.formatEnemyFile(DATA.encounters[2], {}).text.includes('round_once'));
 });
 
 test('5 只敌人导出 → 重新导入 → 再导出，文本稳定且零警告', () => {

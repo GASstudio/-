@@ -38,6 +38,16 @@ const DEFAULT_DATA = {
             2
           ]
         ],
+        "roundOnce": [
+          false,
+          false
+        ],
+        "roundModes": [
+          "",
+          ""
+        ],
+        "roundOnceDefined": false,
+        "roundModesDefined": false,
         "stats": {}
       },
       "patterns": [
@@ -7690,6 +7700,16 @@ const DEFAULT_DATA = {
             1
           ]
         ],
+        "roundOnce": [
+          false,
+          false
+        ],
+        "roundModes": [
+          "",
+          ""
+        ],
+        "roundOnceDefined": false,
+        "roundModesDefined": false,
         "stats": {}
       },
       "patterns": [
@@ -8148,6 +8168,18 @@ const DEFAULT_DATA = {
             1
           ]
         ],
+        "roundOnce": [
+          false,
+          false,
+          false
+        ],
+        "roundModes": [
+          "chase",
+          "loop",
+          "chase"
+        ],
+        "roundOnceDefined": false,
+        "roundModesDefined": true,
         "stats": {}
       },
       "patterns": [
@@ -13395,6 +13427,16 @@ const DEFAULT_DATA = {
             0
           ]
         ],
+        "roundOnce": [
+          false,
+          false
+        ],
+        "roundModes": [
+          "",
+          ""
+        ],
+        "roundOnceDefined": false,
+        "roundModesDefined": false,
         "stats": {}
       },
       "patterns": [
@@ -13890,6 +13932,18 @@ const DEFAULT_DATA = {
             2
           ]
         ],
+        "roundOnce": [
+          false,
+          false,
+          false
+        ],
+        "roundModes": [
+          "",
+          "",
+          ""
+        ],
+        "roundOnceDefined": false,
+        "roundModesDefined": false,
         "stats": {}
       },
       "patterns": [

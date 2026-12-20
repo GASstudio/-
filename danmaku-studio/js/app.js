@@ -83,6 +83,7 @@
     checkedEms: [],
     roundIndex: 0,           /* 当前在编排哪个回合（连播 / 新建弹幕段时用） */
     seqPlayed: {},           /* 连播时已经放过的一次性段（段 id → true） */
+    seqSpentRounds: {},      /* 连播时已经选中过的一次性回合组（回合下标 → true） */
     seqStopped: false,       /* 连播时所有回合都放完了 */
     dragRef: null            /* 正在拖的"回合里的位置" {round, step, index, pid} */
   };
@@ -169,6 +170,10 @@
       afterPlayerTurn: index === 0 ? 'boss_swap' : 'player_reset',
       field: SG.defaultField(gk),
       rounds: [[0]],
+      roundOnce: [false],
+      roundModes: [''],
+      roundOnceDefined: false,
+      roundModesDefined: false,
       requires: gk === 'boss' ? ['slime_a', 'slime_b', 'slime_c'] : [],
       stats: {}
     };
@@ -186,6 +191,23 @@
       }));
     }
     return out.length ? out : [[0]];
+  }
+
+  /* 回合级字段跟着 rounds 下标走：roundOnce[i] 只用一次，roundModes[i] 覆盖 chase/loop（空 = 沿用）。 */
+  function ensureRoundMeta(enc) {
+    const g = enc && enc.godot ? enc.godot : null;
+    if (!g) return;
+    const n = Array.isArray(g.rounds) ? g.rounds.length : 0;
+    if (!Array.isArray(g.roundOnce)) g.roundOnce = [];
+    if (!Array.isArray(g.roundModes)) g.roundModes = [];
+    while (g.roundOnce.length < n) g.roundOnce.push(false);
+    while (g.roundModes.length < n) g.roundModes.push('');
+    if (g.roundOnce.length > n) g.roundOnce.length = n;
+    if (g.roundModes.length > n) g.roundModes.length = n;
+    for (let i = 0; i < n; i++) {
+      g.roundOnce[i] = g.roundOnce[i] === true;
+      g.roundModes[i] = (g.roundModes[i] === 'chase' || g.roundModes[i] === 'loop') ? g.roundModes[i] : '';
+    }
   }
 
   function parseRequires(text) {
@@ -263,6 +285,14 @@
           if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') stats[k] = v;
         }
       }
+      const rounds = normalizeRounds(g.rounds || g.routes || def.rounds, enc.patterns.length);
+      const rawRoundOnce = g.roundOnce !== undefined ? g.roundOnce : (g.round_once !== undefined ? g.round_once : stats.round_once);
+      const rawRoundModes = g.roundModes !== undefined ? g.roundModes : (g.round_modes !== undefined ? g.round_modes : stats.round_modes);
+      /* 旧工程备份里这两个键可能还在 stats 里；迁移到回合级数组后从数值覆盖里拿掉 */
+      delete stats.round_once;
+      delete stats.round_modes;
+      const roundOnceDefined = typeof g.roundOnceDefined === 'boolean' ? g.roundOnceDefined : (rawRoundOnce !== undefined);
+      const roundModesDefined = typeof g.roundModesDefined === 'boolean' ? g.roundModesDefined : (rawRoundModes !== undefined);
       enc.godot = {
         id: (typeof g.id === 'string' && g.id.trim()) ? g.id.trim() : def.id,
         name: gname,
@@ -273,7 +303,11 @@
         afterPlayerTurn: (g.afterPlayerTurn === 'player_reset' || g.after_player_turn === 'player_reset') ? 'player_reset' :
           ((g.afterPlayerTurn === 'boss_swap' || g.after_player_turn === 'boss_swap') ? 'boss_swap' : def.afterPlayerTurn),
         field: (typeof g.field === 'string' && g.field.trim()) ? g.field.trim() : SG.defaultField(gk),
-        rounds: normalizeRounds(g.rounds || g.routes || def.rounds, enc.patterns.length),
+        rounds: rounds,
+        roundOnce: SG.normalizeRoundOnce(rawRoundOnce, rounds.length),
+        roundModes: SG.normalizeRoundModes(rawRoundModes, rounds.length),
+        roundOnceDefined: roundOnceDefined,
+        roundModesDefined: roundModesDefined,
         requires: Array.isArray(g.requires) ? g.requires.map(String).filter(Boolean) : def.requires,
         stats: stats
       };
@@ -597,6 +631,8 @@
     if (state.roundIndex < 0 || state.roundIndex >= rounds.length) {
       state.roundIndex = Math.max(0, rounds.length - 1);
     }
+    ensureRoundMeta(enc);
+    const rg = enc.godot;
     const ref = curRef();
     const used = {};
     let html = '';
@@ -607,7 +643,14 @@
         '<button class="mini" data-round-act="up" title="回合上移"' + (ri === 0 ? ' disabled' : '') + '>↑</button>' +
         '<button class="mini" data-round-act="down" title="回合下移"' + (ri === rounds.length - 1 ? ' disabled' : '') + '>↓</button>' +
         '<button class="mini danger" data-round-act="del" title="删除整个回合"' + (rounds.length <= 1 ? ' disabled' : '') + '>✕</button>' +
-        '</span></div>';
+        '</span></div>' +
+        '<div class="round-opts">' +
+        '<label class="round-once" title="整个回合组本场只被选中一次，之后轮换会跳过它（与段里的「一次性」不同）"><input type="checkbox" data-round-once="' + ri + '"' + (rg.roundOnce[ri] ? ' checked' : '') + '>只用一次</label>' +
+        '<select class="round-mode" data-round-mode="' + ri + '" title="这个回合组用追猎还是循环；默认沿用敌人整体模式">' +
+        '<option value=""' + (rg.roundModes[ri] === '' ? ' selected' : '') + '>模式：沿用</option>' +
+        '<option value="chase"' + (rg.roundModes[ri] === 'chase' ? ' selected' : '') + '>chase 追猎</option>' +
+        '<option value="loop"' + (rg.roundModes[ri] === 'loop' ? ' selected' : '') + '>loop 循环</option>' +
+        '</select></div>';
       if (!round.length) {
         html += '<div class="round-empty">空回合 —— 把弹幕段拖进来</div>';
       } else {
@@ -1358,6 +1401,11 @@
     if (!pat) return;
     state.patId = id;
     if (ri !== undefined && ri >= 0) state.roundIndex = ri;
+    if (state.sequence && ri !== undefined && ri >= 0) {
+      const encNow = curEnc();
+      ensureRoundMeta(encNow);
+      if (roundIsOnce(encNow, ri)) state.seqSpentRounds[ri] = true;
+    }
     state.checkedEms = [];
     state.emId = pat.emitters[0] ? pat.emitters[0].id : null;
     loadSim();
@@ -1578,7 +1626,11 @@
   function addRound() {
     const enc = curEnc();
     snapshot();
+    ensureRoundMeta(enc);
     enc.godot.rounds.push([]);
+    enc.godot.roundOnce.push(false);
+    enc.godot.roundModes.push('');
+    state.seqSpentRounds = {};
     state.roundIndex = enc.godot.rounds.length - 1;
     renderPatternList();
     markDirty();
@@ -1589,10 +1641,14 @@
     const enc = curEnc();
     const rounds = enc.godot.rounds;
     if (ri < 0 || ri >= rounds.length) return;
+    ensureRoundMeta(enc);
     if (act === 'del') {
       if (rounds.length <= 1) { toast('至少保留一个回合'); return; }
       snapshot();
       rounds.splice(ri, 1);
+      enc.godot.roundOnce.splice(ri, 1);
+      enc.godot.roundModes.splice(ri, 1);
+      state.seqSpentRounds = {};
       state.roundIndex = Math.max(0, Math.min(ri, rounds.length - 1));
       renderPatternList();
       markDirty();
@@ -1608,6 +1664,13 @@
     const tmp = rounds[ri];
     rounds[ri] = rounds[j];
     rounds[j] = tmp;
+    const tmpOnce = enc.godot.roundOnce[ri];
+    enc.godot.roundOnce[ri] = enc.godot.roundOnce[j];
+    enc.godot.roundOnce[j] = tmpOnce;
+    const tmpMode = enc.godot.roundModes[ri];
+    enc.godot.roundModes[ri] = enc.godot.roundModes[j];
+    enc.godot.roundModes[j] = tmpMode;
+    state.seqSpentRounds = {};
     state.roundIndex = j;
     renderPatternList();
     markDirty();
@@ -1634,6 +1697,7 @@
     }
     if (!rounds.length) rounds.push([0]);
     enc.godot.rounds = rounds;
+    ensureRoundMeta(enc);
     if (state.roundIndex >= rounds.length) state.roundIndex = Math.max(0, rounds.length - 1);
     return before !== JSON.stringify(rounds);
   }
@@ -2575,6 +2639,34 @@
     });
 
     $('#patternList').addEventListener('change', function (ev) {
+      const onceBox = ev.target.closest('[data-round-once]');
+      if (onceBox) {
+        const ri = Number(onceBox.dataset.roundOnce);
+        const enc = curEnc();
+        ensureRoundMeta(enc);
+        if (!Number.isInteger(ri) || ri < 0 || ri >= enc.godot.rounds.length) return;
+        snapshot();
+        enc.godot.roundOnce[ri] = !!onceBox.checked;
+        enc.godot.roundOnceDefined = true;
+        if (state.seqSpentRounds) delete state.seqSpentRounds[ri];
+        markDirty();
+        toast('回合 ' + (ri + 1) + (onceBox.checked ? '：本场只选中一次' : '：不再限制次数'));
+        return;
+      }
+      const modeSel = ev.target.closest('[data-round-mode]');
+      if (modeSel) {
+        const ri = Number(modeSel.dataset.roundMode);
+        const enc = curEnc();
+        ensureRoundMeta(enc);
+        if (!Number.isInteger(ri) || ri < 0 || ri >= enc.godot.rounds.length) return;
+        snapshot();
+        const v = modeSel.value === 'chase' || modeSel.value === 'loop' ? modeSel.value : '';
+        enc.godot.roundModes[ri] = v;
+        enc.godot.roundModesDefined = true;
+        markDirty();
+        toast('回合 ' + (ri + 1) + ' 模式：' + (v === 'chase' ? 'chase 追猎' : (v === 'loop' ? 'loop 循环' : '沿用敌人模式')));
+        return;
+      }
       const cb = ev.target.closest('.pat-check');
       if (!cb) return;
       const id = cb.dataset.checkPid;
@@ -2760,7 +2852,13 @@
       sim.setLoop(state.loop && !state.sequence);
       state.advTimer = 0;
       resetSequence();
-      if (state.sequence) toast('连播本敌人：按回合表播，播完接下一段');
+      if (state.sequence) {
+        const encNow = curEnc();
+        ensureRoundMeta(encNow);
+        const rr = curRef();
+        if (rr.round >= 0 && roundIsOnce(encNow, rr.round)) state.seqSpentRounds[rr.round] = true;
+        toast('连播本敌人：按回合表播，播完接下一段');
+      }
     });
 
     $('#btnExport').addEventListener('click', exportJSON);
@@ -3169,15 +3267,20 @@
 
   function resetSequence() {
     state.seqPlayed = {};
+    state.seqSpentRounds = {};
     state.seqStopped = false;
   }
 
-  /* 从 from 开始在这个回合里往后找下一段能放的（绕回回合开头）；已经放过的"一次性"段跳过 */
+  function roundIsOnce(enc, ri) {
+    return !!(enc && enc.godot && Array.isArray(enc.godot.roundOnce) && enc.godot.roundOnce[ri] === true);
+  }
+
+  /* 从这个回合的 from 这一位往后找下一段能放的；不绕回（一轮放完就轮到下一个回合组）。
+   * 已经放过的"一次性"段跳过。 */
   function playableStep(enc, ri, from) {
     const round = enc.godot.rounds[ri];
     if (!round || !round.length) return -1;
-    for (let k = 0; k < round.length; k++) {
-      const step = (from + k) % round.length;
+    for (let step = Math.max(0, from); step < round.length; step++) {
       const pat = enc.patterns[round[step]];
       if (!pat) continue;
       if (pat.once && state.seqPlayed[pat.id]) continue;
@@ -3186,7 +3289,8 @@
     return -1;
   }
 
-  /* 连播：按回合表走。回合里放完就绕回这个回合的开头；这个回合没得放了才换下一个还有得放的回合 */
+  /* 连播：按回合表轮流走。每个回合组从前往后放一遍就换下一个还有得放的回合组；
+   * 放过的一次性段跳过，已经选中过的一次性回合组（round_once）也跳过。 */
   function maybeAdvance(dt) {
     if (!state.sequence || state.seqStopped || !sim.finished) return;
     state.advTimer += dt;
@@ -3197,20 +3301,24 @@
     if (cur && cur.once) state.seqPlayed[cur.id] = true;
     const ref = curRef();
     const ri = ref.round >= 0 ? ref.round : Math.max(0, Math.min(state.roundIndex, rounds.length - 1));
+    /* 当前回合组已经被选中：一次性回合组从这一刻起记为已用过 */
+    if (ref.round >= 0 && roundIsOnce(enc, ri)) state.seqSpentRounds[ri] = true;
     let nextRound = ri;
-    let nextStep = playableStep(enc, ri, ref.round >= 0 ? ref.step + 1 : 0);
+    let nextStep = ref.round >= 0 ? playableStep(enc, ri, ref.step + 1) : playableStep(enc, ri, 0);
     if (nextStep < 0) {
       for (let k = 1; k <= rounds.length; k++) {
         const r = (ri + k) % rounds.length;
+        if (roundIsOnce(enc, r) && state.seqSpentRounds[r]) continue;
         const s = playableStep(enc, r, 0);
         if (s >= 0) { nextRound = r; nextStep = s; break; }
       }
     }
     if (nextStep < 0) {
       state.seqStopped = true;
-      toast('所有回合都放完了（一次性弹幕不会重放）', 1800);
+      toast('所有回合都放完了（一次性回合和一次性弹幕不会重放）', 1800);
       return;
     }
+    if (roundIsOnce(enc, nextRound)) state.seqSpentRounds[nextRound] = true;
     const next = enc.patterns[rounds[nextRound][nextStep]];
     selectPattern(next.id, nextRound);
     toast(nextRound === ri ? '连播 → ' + next.name : '换到回合 ' + (nextRound + 1) + ' → ' + next.name, 1300);
